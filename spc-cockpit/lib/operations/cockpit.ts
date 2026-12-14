@@ -121,7 +121,8 @@ function creneauDe(a: Affectation, periode: "matin" | "apm"): { debut?: string; 
  * terrain), on compte salle par salle — le volant n'en occupe aucune ; sinon
  * on retombe sur la salle de l'affectation.
  */
-function sallesDe(a: Affectation, periode: "matin" | "apm"): string[] {
+/** Salles réellement tenues sur une demi-journée (créneaux), sans le volant. */
+export function sallesDe(a: Affectation, periode: "matin" | "apm"): string[] {
   const list = periode === "matin" ? a.matinCreneaux : a.apmCreneaux;
   if (list?.some((c) => c.salle !== undefined || /volant/i.test(a.roleMission ?? ""))) {
     return list.map((c) => c.salle?.trim()).filter((x): x is string => !!x);

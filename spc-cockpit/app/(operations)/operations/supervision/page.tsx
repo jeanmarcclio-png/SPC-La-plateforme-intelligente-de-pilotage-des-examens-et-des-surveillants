@@ -3,6 +3,8 @@ export const dynamic = "force-dynamic";
 import { getMissions, getAffectations, getSalles } from "@/lib/operations/queries";
 import { analyseCouverture } from "@/lib/operations/couverture";
 import { dateFR } from "@/lib/operations/format";
+import { sallesDe } from "@/lib/operations/cockpit";
+import { surchargerJourneeTerrain } from "@/lib/operations/terrain/donnees";
 import type { Affectation } from "@/lib/operations/types";
 
 /**
@@ -104,9 +106,12 @@ function firstCreneau(a: Affectation, periode: "matin" | "apm") {
 }
 
 export default async function SupervisionPage() {
-  const [missions, affectations, salles] = await Promise.all([
+  const [missionsBrutes, affectationsBrutes, salles] = await Promise.all([
     getMissions(), getAffectations(), getSalles(),
   ]);
+  // Session terrain en cours : la journée réelle (planning validé + présences) fait foi.
+  const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const { missions, affectations, jourLabel } = await surchargerJourneeTerrain(missionsBrutes, affectationsBrutes, aujourdhui);
   const salleByNom = new Map(salles.map((s) => [s.nom.trim(), s]));
 
   const mission = missions.find((m) => m.statut === "En cours")
@@ -121,14 +126,17 @@ export default async function SupervisionPage() {
   const couv = analyseCouverture({ requis, affectes: deployes });
   const renforts = couv.manque;
 
-  // Salles occupées (depuis les affectations) enrichies des métadonnées salle.
+  // Salles réellement tenues (créneaux matin + après-midi), volant exclu.
+  const estVolant = (a: Affectation) => /volant/i.test(a.roleMission ?? "");
+  const sallesMatin = new Set(actifs.flatMap((a) => sallesDe(a, "matin")));
+  const sallesApm = new Set(actifs.flatMap((a) => sallesDe(a, "apm")));
   const parSalle = new Map<string, Set<number>>();
   for (const a of actifs) {
-    const code = (a.salle ?? "").trim();
-    if (!code) continue;
-    const set = parSalle.get(code) ?? new Set<number>();
-    set.add(a.surveillantId);
-    parSalle.set(code, set);
+    for (const code of new Set([...sallesDe(a, "matin"), ...sallesDe(a, "apm")])) {
+      const set = parSalle.get(code) ?? new Set<number>();
+      set.add(a.surveillantId);
+      parSalle.set(code, set);
+    }
   }
   const roomList = [...parSalle.entries()].map(([code, set]) => {
     const meta = salleByNom.get(code);
@@ -140,7 +148,7 @@ export default async function SupervisionPage() {
 
   const sallesCouvertes = roomList.filter((r) => r.status === "ok").length;
   const sousEffectif = roomList.filter((r) => r.status === "warn");
-  const sansSalle = actifs.filter((a) => !(a.salle ?? "").trim()).length;
+  const sansSalle = actifs.filter((a) => !estVolant(a) && !sallesDe(a, "matin").length && !sallesDe(a, "apm").length).length;
   const alertesN = sousEffectif.length + (sansSalle > 0 ? 1 : 0);
 
   // Chronologie : amplitude matin / après-midi réelle.
@@ -176,7 +184,7 @@ export default async function SupervisionPage() {
       <div className="ribbon">
         <div className="wrap" style={{ display: "flex", alignItems: "center", gap: "20px", width: "100%", height: "58px", flexWrap: "wrap" }}>
           <span className="logo"><span className="m" />Survéo <span>Supervision live</span></span>
-          <span className="sess">Session <b>{mission?.client ?? "—"}</b> · {mission?.dateMission ? dateFR(mission.dateMission) : "—"} · <b>{roomList.length} salles</b></span>
+          <span className="sess">Session <b>{mission?.client ?? "—"}</b> · {jourLabel ?? (mission?.dateMission ? dateFR(mission.dateMission) : "—")} · <b>{roomList.length} salles</b></span>
           <span className="rt"><span className="clock">{nowClock}</span><span className="live">En direct</span></span>
         </div>
       </div>
@@ -226,8 +234,8 @@ export default async function SupervisionPage() {
             {[8, 10, 12, 14, 16, 18].map((h, i) => (
               <div className="hh" key={h} style={{ left: `${(i / 5) * 100}%` }}><span>{String(h).padStart(2, "0")}h</span></div>
             ))}
-            {matinSlot && matinSlot.w > 0 && <div className="slot" style={{ left: `${matinSlot.l}%`, width: `${matinSlot.w}%`, top: "12px", background: "var(--brand)" }}>Matin · {matinD.length} salles</div>}
-            {apmSlot && apmSlot.w > 0 && <div className="slot" style={{ left: `${apmSlot.l}%`, width: `${apmSlot.w}%`, top: "32px", background: "var(--amber)", color: "#1a1206" }}>Après-midi · {apmD.length} salles</div>}
+            {matinSlot && matinSlot.w > 0 && <div className="slot" style={{ left: `${matinSlot.l}%`, width: `${matinSlot.w}%`, top: "12px", background: "var(--brand)" }}>Matin · {sallesMatin.size} salles</div>}
+            {apmSlot && apmSlot.w > 0 && <div className="slot" style={{ left: `${apmSlot.l}%`, width: `${apmSlot.w}%`, top: "32px", background: "var(--amber)", color: "#1a1206" }}>Après-midi · {sallesApm.size} salles</div>}
             {nowMin >= DAY0 && nowMin <= DAY1 && <div className="now" style={{ left: `${pct(nowMin)}%` }} />}
           </div>
         </div>
