@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { getSurveillants, getMissions, getDevisList, getIncidents, getAffectations, getDevisEquipe } from "@/lib/operations/queries";
 import { buildDashboardData } from "@/lib/operations/dashboard";
+import { surchargerJourneeTerrain } from "@/lib/operations/terrain/donnees";
 import { euro, pctFR, deltaPct } from "@/lib/operations/format";
 import { Receipt, Coins, Users, CalendarClock } from "lucide-react";
 import { CockpitSubtitle, RefreshButton } from "@/components/ops/CockpitRefresh";
@@ -18,9 +19,12 @@ import { FinancialCard } from "@/components/ops/dashboard/FinancialCard";
 import { QuotesCard } from "@/components/ops/dashboard/QuotesCard";
 
 export default async function DashboardPage() {
-  const [surveillants, missions, devis, incidents, affectations, devisEquipe] = await Promise.all([
+  const [surveillants, missionsBrutes, devis, incidents, affectationsBrutes, devisEquipe] = await Promise.all([
     getSurveillants(), getMissions(), getDevisList(), getIncidents(), getAffectations(), getDevisEquipe(),
   ]);
+  // Session terrain en cours : la journée réelle (planning validé + présences) fait foi.
+  const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const { missions, affectations } = await surchargerJourneeTerrain(missionsBrutes, affectationsBrutes, aujourdhui);
 
   const data = buildDashboardData({ missions, surveillants, affectations, devis, incidents, devisEquipe });
   const { financials: fin, coverage, upcoming } = data;

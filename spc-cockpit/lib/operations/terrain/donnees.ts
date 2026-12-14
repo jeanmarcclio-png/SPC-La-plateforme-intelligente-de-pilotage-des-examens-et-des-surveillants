@@ -6,6 +6,9 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { demoDossier, demoSessions } from "./demo";
+import { affectationsDuJour } from "./pont";
+import { dateLongue } from "./temps";
+import type { Affectation, Mission } from "../types";
 import type {
   CreneauVolant, Epreuve, ExceptionPause, MembreEquipe, MessageTerrain, NaturePoste,
   Personne, Presence, SessionTerrain, StatutPresence, StatutVersion, VersionPlanning,
@@ -172,5 +175,55 @@ export async function chargerDossierTerrain(sessionId: string, versionId?: strin
     };
   } catch {
     return null;
+  }
+}
+
+// ─── Journée en cours pour le Dashboard et le Cockpit opérationnel ───────────
+
+export interface SurchargeJournee {
+  missions: Mission[];
+  affectations: Affectation[];
+  /** Libellé de la journée affichée (« lundi 14 décembre »), si une session terrain est en cours. */
+  jourLabel?: string;
+}
+
+/**
+ * Si une mission est rattachée à une session terrain qui couvre `jour`, ses
+ * affectations sont remplacées par la journée réelle (version validée +
+ * présences + volant) et son besoin par les personnes attendues ce jour-là.
+ * Aucune écriture : en cas d'erreur ou sans session, les données sont rendues telles quelles.
+ */
+export async function surchargerJourneeTerrain(missions: Mission[], affectations: Affectation[], jour: string): Promise<SurchargeJournee> {
+  try {
+    const supabase = await createClient();
+    const ids = missions.map((m) => m.id);
+    if (!ids.length) return { missions, affectations };
+    const { data } = await supabase
+      .from("terrain_sessions")
+      .select("id, mission_id")
+      .in("mission_id", ids)
+      .lte("date_debut", jour)
+      .gte("date_fin", jour);
+    if (!data?.length) return { missions, affectations };
+
+    let ms = missions;
+    let affs = affectations;
+    let jourLabel: string | undefined;
+    for (const s of data) {
+      const missionId = Number(s.mission_id);
+      const dossier = await chargerDossierTerrain(String(s.id));
+      if (!dossier?.reference) continue;
+      const j = affectationsDuJour({
+        missionId, jour, epreuves: dossier.reference.epreuves, presences: dossier.presences,
+        volant: dossier.volantReference, coordinateurId: dossier.session.coordinateurId,
+      });
+      if (!j.affectations.length) continue;
+      affs = [...affs.filter((a) => a.missionId !== missionId), ...j.affectations];
+      ms = ms.map((m) => (m.id === missionId ? { ...m, nbSurveillants: j.requis, nbSalles: j.salles || m.nbSalles } : m));
+      jourLabel = dateLongue(jour);
+    }
+    return { missions: ms, affectations: affs, jourLabel };
+  } catch {
+    return { missions, affectations };
   }
 }

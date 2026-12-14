@@ -1,0 +1,94 @@
+// Pont Session terrain → modèle Opérations (Affectation) pour une journée.
+// Permet au Dashboard et au Cockpit opérationnel d'afficher la journée réelle
+// d'une session terrain sans dupliquer les données en base (source unique :
+// version validée + présences + volant).
+
+import type { Affectation, Creneau, Presence as PresenceOps } from "../types";
+import type { CreneauVolant, Epreuve, Presence } from "./types";
+
+export interface JourneeOps {
+  affectations: Affectation[];
+  /** Personnes attendues ce jour-là : surveillants en titre + postes à pourvoir + volant. */
+  requis: number;
+  /** Salles occupées ce jour-là. */
+  salles: number;
+}
+
+export function affectationsDuJour(input: {
+  missionId: number;
+  jour: string;
+  epreuves: Epreuve[];
+  presences: Presence[];
+  volant: CreneauVolant[];
+  coordinateurId?: number;
+}): JourneeOps {
+  const { missionId, jour, epreuves, presences, volant, coordinateurId } = input;
+  const presenceDe = new Map(presences.map((p) => [`${p.cleEpreuve}#${p.rang}`, p]));
+
+  type Acc = { salles: Set<string>; matin: Creneau[]; apm: Creneau[]; statuts: (Presence["statut"] | undefined)[]; volant: boolean };
+  const parPersonne = new Map<number, Acc>();
+  const acc = (id: number): Acc => {
+    let a = parPersonne.get(id);
+    if (!a) { a = { salles: new Set(), matin: [], apm: [], statuts: [], volant: false }; parPersonne.set(id, a); }
+    return a;
+  };
+  const ranger = (a: Acc, debut: string, fin: string) => (debut < "12:00" ? a.matin : a.apm).push({ debut, fin });
+
+  let aPourvoir = 0;
+  const sallesDuJour = new Set<string>();
+  for (const e of epreuves.filter((x) => x.jour === jour)) {
+    if (e.salle) sallesDuJour.add(e.salle);
+    for (const p of e.postes) {
+      if (p.nature === "a_pourvoir") { aPourvoir++; continue; }
+      if (p.surveillantId == null || p.nature === "secretariat") continue;
+      if (p.surveillantId === coordinateurId && p.nature !== "titulaire") continue; // renforts / remplacements du volant
+      if (p.nature === "renfort") continue;
+      const a = acc(p.surveillantId);
+      if (e.salle) a.salles.add(e.salle);
+      ranger(a, e.debut, e.fin);
+      a.statuts.push(presenceDe.get(`${e.cle}#${p.rang}`)?.statut);
+    }
+  }
+  const joursEmarges = presences.length > 0 && epreuves.some((e) => e.jour === jour && e.postes.some((p) => presenceDe.has(`${e.cle}#${p.rang}`)));
+  for (const v of volant.filter((x) => x.jour === jour)) {
+    const id = v.surveillantId ?? coordinateurId;
+    if (id == null) continue;
+    const a = acc(id);
+    a.volant = true;
+    a.salles.add("Volant");
+    ranger(a, v.debut, v.fin);
+    a.statuts.push(joursEmarges ? "present" : undefined);
+  }
+
+  const presenceOps = (statuts: Acc["statuts"]): PresenceOps => {
+    if (statuts.some((s) => s === "absent" || s === "remplace")) return "Absent";
+    if (statuts.length && statuts.every((s) => s === "present" || s === "retard")) return "Présent";
+    return "En attente";
+  };
+
+  let n = 0;
+  const affectations: Affectation[] = [...parPersonne.entries()].map(([surveillantId, a]) => {
+    const tri = (l: Creneau[]) => [...l].sort((x, y) => (x.debut < y.debut ? -1 : 1));
+    const matin = tri(a.matin);
+    const apm = tri(a.apm);
+    return {
+      id: -(++n), // identifiant virtuel (pas d'écriture en base)
+      missionId,
+      surveillantId,
+      roleMission: a.volant ? "Surveillant volant" : "Surveillant salle",
+      statut: "Confirmé",
+      salle: [...a.salles].join(", "),
+      matin: matin.length > 0,
+      matinDebut: matin[0]?.debut,
+      matinFin: matin[matin.length - 1]?.fin,
+      apm: apm.length > 0,
+      apmDebut: apm[0]?.debut,
+      apmFin: apm[apm.length - 1]?.fin,
+      matinCreneaux: matin.length ? matin : undefined,
+      apmCreneaux: apm.length ? apm : undefined,
+      presence: presenceOps(a.statuts),
+    };
+  });
+
+  return { affectations, requis: parPersonne.size + aPourvoir, salles: sallesDuJour.size };
+}

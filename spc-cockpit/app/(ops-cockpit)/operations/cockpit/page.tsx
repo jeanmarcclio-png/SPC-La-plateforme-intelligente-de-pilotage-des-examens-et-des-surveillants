@@ -10,6 +10,7 @@ import { requireActiveOrgId } from "@/lib/auth/org";
 import { getCurrentUser, getCurrentRole } from "@/lib/auth/session";
 import { getMissions, getAffectations, getSurveillants, getSalles, getIncidents } from "@/lib/operations/queries";
 import { buildCockpitView, DEMO_COCKPIT } from "@/lib/operations/cockpit";
+import { surchargerJourneeTerrain } from "@/lib/operations/terrain/donnees";
 import {
   COMMAND_CSS, CommandSidebar, initialesNom, nomDepuisEmail, libelleRole,
 } from "@/components/ops/command/shell";
@@ -131,10 +132,13 @@ export default async function CockpitOpsPage() {
   // l'écran retombe sur le jeu de référence plutôt que de faire une 500.
   let view = DEMO_COCKPIT;
   try {
-    const [missions, affectations, surveillants, salles] = await Promise.all([
+    const [missionsBrutes, affectationsBrutes, surveillants, salles] = await Promise.all([
       getMissions(), getAffectations(), getSurveillants(), getSalles(),
     ]);
-    view = buildCockpitView({ missions, affectations, surveillants, salles });
+    // Session terrain en cours : la journée réelle (planning validé + présences) fait foi.
+    const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+    const { missions, affectations, jourLabel } = await surchargerJourneeTerrain(missionsBrutes, affectationsBrutes, aujourdhui);
+    view = buildCockpitView({ missions, affectations, surveillants, salles, jourLabel });
   } catch {
     /* jeu de démonstration */
   }

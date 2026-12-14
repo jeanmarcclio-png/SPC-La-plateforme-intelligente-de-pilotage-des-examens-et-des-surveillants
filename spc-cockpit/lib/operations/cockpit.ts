@@ -175,6 +175,8 @@ export interface CockpitInput {
   surveillants: Surveillant[];
   salles: Salle[];
   now?: Date;
+  /** Journée affichée (ex. « lundi 14 décembre ») quand une session terrain est en cours. */
+  jourLabel?: string;
 }
 
 export function buildCockpitView(input: CockpitInput): CockpitView {
@@ -280,8 +282,8 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
   const sallesAffectees = new Set(actifs.filter((a) => a.salle).map((a) => a.salle)).size;
 
   return {
-    missionLabel: `${active.client}${active.dateMission ? ` — ${active.dateMission}` : ""}`,
-    dateLabel: active.dateMission ?? "",
+    missionLabel: `${active.client}${input.jourLabel ? ` — ${input.jourLabel}` : active.dateMission ? ` — ${active.dateMission}` : ""}`,
+    dateLabel: input.jourLabel ? input.jourLabel.charAt(0).toUpperCase() + input.jourLabel.slice(1) : active.dateMission ?? "",
     majHeure: now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
     kpis: {
       couverturePct: Math.round(couv.tauxCouverture * 100), postesCouverts, postesTotal,

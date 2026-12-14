@@ -7,7 +7,7 @@ import {
   controlerVersion,
   diffVersions, cellulesModifiees, postesPourvusModifies, codeSuivant,
   lirePlanningClient, resoudreNoms, lireDate,
-  smsConvocation, smsModification, compteRendu, creneauxDe, clauseIndicative,
+  smsConvocation, smsModification, compteRendu, creneauxDe, clauseIndicative, affectationsDuJour,
 } from "..";
 import type { Epreuve, Personne, Presence, CreneauVolant } from "..";
 
@@ -271,5 +271,31 @@ describe("messages", () => {
     expect(cr.corps).toContain("Heures surveillants (hors volant) : 5h45 effectuées sur 7h45 prévues.");
     const client = compteRendu({ periode: "journee", destinataire: "client", jours: ["2026-12-14"], epreuves: eps, presences, volant: [], coordinateurId: COORD, nomDe, ctx });
     expect(client.corps).not.toContain("Heures surveillants");
+  });
+});
+
+describe("pont vers le Dashboard / Cockpit", () => {
+  const J = "2026-12-14";
+  const eps = [
+    ep(J, "08:30", "12:15", "A04", [{ rang: 1, surveillantId: 1, nature: "titulaire" }, { rang: 2, surveillantId: COORD, nature: "renfort" }]),
+    ep(J, "08:30", "11:15", "A15", [{ rang: 1, surveillantId: 2, nature: "titulaire" }]),
+    ep(J, "12:30", "16:15", "E31", [{ rang: 1, surveillantId: 1, nature: "titulaire" }, { rang: 2, nature: "a_pourvoir" }]),
+    ep("2026-12-15", "08:30", "12:15", "A04", [{ rang: 1, surveillantId: 3, nature: "titulaire" }]),
+  ];
+  const volant = [{ jour: J, debut: "07:30", fin: "13:20", surveillantId: COORD }, { jour: J, debut: "13:20", fin: "17:15", surveillantId: COORD }];
+
+  it("agrège la journée par personne (créneaux, salles, présence) sans les renforts", () => {
+    const r = affectationsDuJour({
+      missionId: 23, jour: J, epreuves: eps, volant, coordinateurId: COORD,
+      presences: [{ cleEpreuve: eps[0].cle, rang: 1, statut: "present" }, { cleEpreuve: eps[1].cle, rang: 1, statut: "absent" }],
+    });
+    expect(r.requis).toBe(4); // 2 surveillants + volant + 1 poste à pourvoir
+    expect(r.salles).toBe(3);
+    const a1 = r.affectations.find((a) => a.surveillantId === 1)!;
+    expect(a1).toMatchObject({ salle: "A04, E31", matin: true, apm: true, matinDebut: "08:30", apmFin: "16:15", presence: "En attente", missionId: 23 });
+    expect(r.affectations.find((a) => a.surveillantId === 2)!.presence).toBe("Absent");
+    const v = r.affectations.find((a) => a.surveillantId === COORD)!;
+    expect(v).toMatchObject({ roleMission: "Surveillant volant", salle: "Volant", presence: "Présent", matinDebut: "07:30", apmFin: "17:15" });
+    expect(r.affectations.some((a) => a.surveillantId === 3)).toBe(false);
   });
 });
