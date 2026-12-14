@@ -32,7 +32,7 @@ export function affectationsDuJour(input: {
     if (!a) { a = { salles: new Set(), matin: [], apm: [], statuts: [], volant: false }; parPersonne.set(id, a); }
     return a;
   };
-  const ranger = (a: Acc, debut: string, fin: string) => (debut < "12:00" ? a.matin : a.apm).push({ debut, fin });
+  const ranger = (a: Acc, debut: string, fin: string, salle?: string) => (debut < "12:00" ? a.matin : a.apm).push({ debut, fin, salle });
 
   let aPourvoir = 0;
   const sallesDuJour = new Set<string>();
@@ -45,7 +45,7 @@ export function affectationsDuJour(input: {
       if (p.nature === "renfort") continue;
       const a = acc(p.surveillantId);
       if (e.salle) a.salles.add(e.salle);
-      ranger(a, e.debut, e.fin);
+      ranger(a, e.debut, e.fin, e.salle);
       a.statuts.push(presenceDe.get(`${e.cle}#${p.rang}`)?.statut);
     }
   }

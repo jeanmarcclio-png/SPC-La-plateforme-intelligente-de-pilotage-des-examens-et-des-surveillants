@@ -52,6 +52,8 @@ export type Presence = "En attente" | "Présent" | "Absent";
 export interface Creneau {
   debut: string;
   fin: string;
+  /** Salle du créneau, quand elle est connue (ex. session terrain). Absente pour le volant. */
+  salle?: string;
 }
 
 export interface Affectation {
