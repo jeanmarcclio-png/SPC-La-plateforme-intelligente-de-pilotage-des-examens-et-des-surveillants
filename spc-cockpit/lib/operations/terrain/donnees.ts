@@ -1,0 +1,176 @@
+// Chargement des données du module Session terrain (serveur uniquement).
+// Repli sur une session de démonstration fictive si Supabase n'est pas
+// configuré ou si la migration §31 n'est pas appliquée (même logique que
+// lib/operations/queries.ts) : l'écran reste consultable, l'écriture est refusée.
+
+import "server-only";
+import { createClient } from "@/lib/supabase/server";
+import { demoDossier, demoSessions } from "./demo";
+import type {
+  CreneauVolant, Epreuve, ExceptionPause, MembreEquipe, MessageTerrain, NaturePoste,
+  Personne, Presence, SessionTerrain, StatutPresence, StatutVersion, VersionPlanning,
+} from "./types";
+
+export interface VersionResume {
+  id: string;
+  code: string;
+  statut: StatutVersion;
+  baseVersionId?: string;
+  createdAt?: string;
+  valideeLe?: string;
+  note?: string;
+  sourceFichier?: string;
+}
+
+export interface DossierTerrain {
+  demo: boolean;
+  session: SessionTerrain;
+  versions: VersionResume[];
+  reference?: VersionPlanning; // version validée
+  courante?: VersionPlanning; // version affichée (provisoire ou validée)
+  base?: VersionPlanning; // version de comparaison de la courante
+  volant: CreneauVolant[]; // de la version courante
+  volantReference: CreneauVolant[];
+  presences: Presence[];
+  equipe: MembreEquipe[];
+  exceptions: ExceptionPause[];
+  messages: MessageTerrain[];
+  personnes: Personne[];
+  precedenteValidee?: VersionPlanning; // dernière version « remplacée » (SMS de modification)
+}
+
+type Row = Record<string, unknown>;
+const s = (v: unknown) => (v == null ? undefined : String(v));
+const n = (v: unknown) => (v == null ? undefined : Number(v));
+
+function versSession(r: Row): SessionTerrain {
+  return {
+    id: String(r.id), client: String(r.client), site: s(r.site), adresse: s(r.adresse),
+    dateDebut: String(r.date_debut), dateFin: String(r.date_fin),
+    coordinateurId: n(r.coordinateur_id), missionId: n(r.mission_id),
+    statut: (r.statut as SessionTerrain["statut"]) ?? "en_preparation",
+  };
+}
+
+function versResume(r: Row): VersionResume {
+  return {
+    id: String(r.id), code: String(r.code), statut: r.statut as StatutVersion,
+    baseVersionId: s(r.base_version_id), createdAt: s(r.created_at), valideeLe: s(r.validee_le),
+    note: s(r.note), sourceFichier: s(r.source_fichier),
+  };
+}
+
+export async function listerSessionsTerrain(): Promise<{ demo: boolean; sessions: (SessionTerrain & { reference?: string })[] }> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("terrain_sessions")
+      .select("*, terrain_versions(code, statut)")
+      .order("date_debut", { ascending: false });
+    if (error) return { demo: true, sessions: demoSessions() };
+    return {
+      demo: false,
+      sessions: (data ?? []).map((r: Row) => ({
+        ...versSession(r),
+        reference: ((r.terrain_versions as Row[] | null) ?? []).find((v) => v.statut === "validee")?.code as string | undefined,
+      })),
+    };
+  } catch {
+    return { demo: true, sessions: demoSessions() };
+  }
+}
+
+async function chargerVersion(supabase: Awaited<ReturnType<typeof createClient>>, resume: VersionResume): Promise<VersionPlanning> {
+  const { data } = await supabase
+    .from("terrain_epreuves")
+    .select("*, terrain_postes(*)")
+    .eq("version_id", resume.id)
+    .order("jour")
+    .order("debut")
+    .order("ordre");
+  const epreuves: Epreuve[] = (data ?? []).map((e: Row) => ({
+    cle: String(e.cle), jour: String(e.jour), debut: String(e.debut), fin: String(e.fin),
+    formation: s(e.formation), salle: s(e.salle), etudiants: s(e.etudiants),
+    nbSurveillants: n(e.nb_surveillants), infos: s(e.infos),
+    postes: ((e.terrain_postes as Row[] | null) ?? [])
+      .map((p) => ({
+        rang: Number(p.rang) as 1 | 2, surveillantId: n(p.surveillant_id), libelle: s(p.libelle),
+        nature: p.nature as NaturePoste, modifie: Boolean(p.modifie),
+      }))
+      .sort((a, b) => a.rang - b.rang),
+  }));
+  return { ...resume, epreuves };
+}
+
+async function chargerVolant(supabase: Awaited<ReturnType<typeof createClient>>, versionId?: string): Promise<CreneauVolant[]> {
+  if (!versionId) return [];
+  const { data } = await supabase.from("terrain_volant").select("*").eq("version_id", versionId).order("jour").order("debut");
+  return (data ?? []).map((v: Row) => ({ jour: String(v.jour), debut: String(v.debut), fin: String(v.fin), surveillantId: n(v.surveillant_id), note: s(v.note) }));
+}
+
+export async function chargerDossierTerrain(sessionId: string, versionId?: string): Promise<DossierTerrain | null> {
+  if (sessionId.startsWith("demo")) return demoDossier(versionId);
+  try {
+    const supabase = await createClient();
+    const { data: sess, error } = await supabase.from("terrain_sessions").select("*").eq("id", sessionId).maybeSingle();
+    if (error || !sess) return null;
+    const session = versSession(sess);
+
+    const [{ data: vers }, { data: pres }, { data: equ }, { data: exc }, { data: msg }, { data: pers }] = await Promise.all([
+      supabase.from("terrain_versions").select("*").eq("session_id", sessionId).order("created_at"),
+      supabase.from("terrain_presences").select("*").eq("session_id", sessionId),
+      supabase.from("terrain_equipe").select("*").eq("session_id", sessionId),
+      supabase.from("terrain_exceptions_pause").select("*").eq("session_id", sessionId),
+      supabase.from("terrain_messages").select("*").eq("session_id", sessionId).order("created_at", { ascending: false }).limit(200),
+      supabase.from("surveillants").select("id, nom, prenom, email, telephone").order("nom"),
+    ]);
+
+    const versions = (vers ?? []).map(versResume);
+    const refResume = versions.find((v) => v.statut === "validee");
+    const choisie = versions.find((v) => v.id === versionId)
+      ?? [...versions].reverse().find((v) => v.statut === "provisoire")
+      ?? refResume
+      ?? versions[versions.length - 1];
+    const precedenteResume = [...versions].reverse().find((v) => v.statut === "remplacee");
+
+    const reference = refResume ? await chargerVersion(supabase, refResume) : undefined;
+    const courante = choisie ? (choisie.id === reference?.id ? reference : await chargerVersion(supabase, choisie)) : undefined;
+    const baseId = courante?.baseVersionId ?? (courante?.statut === "validee" ? precedenteResume?.id : undefined);
+    const baseResume = versions.find((v) => v.id === baseId);
+    const base = baseResume ? (baseResume.id === reference?.id ? reference : await chargerVersion(supabase, baseResume)) : undefined;
+    const precedenteValidee = precedenteResume ? (precedenteResume.id === base?.id ? base : await chargerVersion(supabase, precedenteResume)) : undefined;
+
+    return {
+      demo: false,
+      session,
+      versions,
+      reference,
+      courante,
+      base,
+      precedenteValidee,
+      volant: await chargerVolant(supabase, courante?.id),
+      volantReference: await chargerVolant(supabase, reference?.id),
+      presences: (pres ?? []).map((p: Row) => ({
+        cleEpreuve: String(p.cle_epreuve), rang: Number(p.rang) as 1 | 2, statut: p.statut as StatutPresence,
+        remplaceParId: n(p.remplace_par_id), dureeReelleMin: n(p.duree_reelle_min), observation: s(p.observation),
+      })),
+      equipe: (equ ?? []).map((m: Row) => ({
+        surveillantId: Number(m.surveillant_id), nouveau: Boolean(m.nouveau), covoiturage: s(m.covoiturage),
+        indisponibilites: ((m.indisponibilites as string[] | null) ?? []).map(String), note: s(m.note),
+      })),
+      exceptions: (exc ?? []).map((x: Row) => ({ surveillantId: Number(x.surveillant_id), jour: String(x.jour), motif: s(x.motif) })),
+      messages: (msg ?? []).map((m: Row) => ({
+        id: Number(m.id), type: m.type as MessageTerrain["type"], canal: m.canal as "sms" | "email",
+        destinataires: s(m.destinataires), objet: s(m.objet), corps: String(m.corps),
+        statut: m.statut as MessageTerrain["statut"], surveillantId: n(m.surveillant_id), jour: s(m.jour), createdAt: s(m.created_at),
+      })),
+      personnes: (pers ?? []).map((p: Row) => ({
+        id: Number(p.id),
+        nom: p.prenom && !String(p.nom).includes(String(p.prenom)) ? `${p.nom} ${p.prenom}` : String(p.nom),
+        email: s(p.email), telephone: s(p.telephone),
+      })),
+    };
+  } catch {
+    return null;
+  }
+}

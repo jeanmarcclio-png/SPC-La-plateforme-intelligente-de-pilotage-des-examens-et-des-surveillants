@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Gauge, Activity, Inbox, Users, Briefcase, CalendarClock, DoorOpen, Accessibility, FileText, Euro, ClipboardCheck, AlertTriangle, BarChart3, ArrowLeft, ChevronRight, ShieldAlert, Plus, FilePlus2 } from "lucide-react";
+import { LayoutDashboard, Gauge, Activity, Inbox, Users, Briefcase, CalendarClock, DoorOpen, Accessibility, FileText, Euro, ClipboardCheck, AlertTriangle, BarChart3, ArrowLeft, ChevronRight, ShieldAlert, Plus, FilePlus2, MapPin } from "lucide-react";
 import { isNavActive } from "@/lib/operations/nav";
 
 export const NAV = [
@@ -13,6 +13,7 @@ export const NAV = [
   { href: "/operations/missions",        label: "Missions",             icon: <Briefcase className="w-4 h-4" /> },
   { href: "/operations/surveillants",    label: "Surveillants",         icon: <Users className="w-4 h-4" /> },
   { href: "/operations/planification",   label: "Planification",        icon: <CalendarClock className="w-4 h-4" /> },
+  { href: "/operations/terrain",         label: "Sessions terrain",     icon: <MapPin className="w-4 h-4" /> },
   { href: "/operations/salles",          label: "Salles",               icon: <DoorOpen className="w-4 h-4" /> },
   { href: "/operations/pmr",             label: "PMR & Tiers-temps",    icon: <Accessibility className="w-4 h-4" /> },
   { href: "/operations/devis",           label: "Devis",                icon: <FileText className="w-4 h-4" /> },
