@@ -4,6 +4,7 @@ import {
   getMissions, getAffectations, getDevisList, getDevisSalles, getIncidents,
 } from "@/lib/operations/queries";
 import { construireVueMissions } from "@/lib/operations/missions-dashboard";
+import { surchargerMissionsTerrain } from "@/lib/operations/terrain/donnees";
 import { OPS_CONTENT_CLASS, PageHeader } from "@/components/ops/shell";
 import { MissionsKpiGrid } from "@/components/ops/missions/MissionsKpiGrid";
 import { ActiveMissionCard, AucuneMissionActive } from "@/components/ops/missions/ActiveMissionCard";
@@ -20,7 +21,7 @@ import { CalendarCheck2 } from "lucide-react";
 // garantit la cohérence entre KPI, bandeau actif, alertes et tableau.
 
 export default async function MissionsPage() {
-  const [missions, affectations, devis, devisSalles, incidents] = await Promise.all([
+  const [missionsBrutes, affectationsBrutes, devis, devisSalles, incidents] = await Promise.all([
     getMissions(),
     getAffectations(),
     getDevisList(),
@@ -28,6 +29,8 @@ export default async function MissionsPage() {
     getIncidents(),
   ]);
 
+  // Sessions terrain : la mission reflète son planning réel (salles, surveillants, heures).
+  const { missions, affectations } = await surchargerMissionsTerrain(missionsBrutes, affectationsBrutes);
   const vue = construireVueMissions({ missions, affectations, devis, devisSalles, incidents });
 
   return (

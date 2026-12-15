@@ -4,8 +4,8 @@ import { getMissions, getAffectations, getSalles, getSurveillants } from "@/lib/
 import { analyseCouverture } from "@/lib/operations/couverture";
 import { dateFR } from "@/lib/operations/format";
 import { sallesDe, buildCockpitView } from "@/lib/operations/cockpit";
-import { FriseHoraire } from "@/components/ops/FriseHoraire";
-import { surchargerJourneeTerrain } from "@/lib/operations/terrain/donnees";
+import { surchargerJourneeTerrain, chargerFrises } from "@/lib/operations/terrain/donnees";
+import { FriseVues } from "@/components/ops/FriseVues";
 import type { Affectation, Presence } from "@/lib/operations/types";
 
 /**
@@ -84,8 +84,8 @@ const CSS = `
 .svl .ev .d{width:7px;height:7px;border-radius:50%;margin-top:5px;flex:none;}
 .svl .ev.a .d{background:var(--alert);box-shadow:0 0 7px var(--alert);} .svl .ev.w .d{background:var(--amber);} .svl .ev.o .d{background:var(--ok);} .svl .ev.i .d{background:var(--ia);}
 .svl .ev .tx{line-height:1.4;} .svl .ev .tx b{font-weight:640;} .svl .ev.i .tx em{color:var(--ia);font-style:normal;font-weight:600;}
-.svl .timeline{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:20px;padding:15px 0 4px;}
-.svl .timeline .th{padding:0 18px;}
+.svl .timeline{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:20px;padding:0 0 4px;overflow:hidden;}
+.svl .timeline .th{padding:15px 18px 0;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);}
 .svl .timeline .th{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:15px;}
 .svl .foot{margin-top:30px;font-size:12px;color:var(--dim);}
 .svl .foot b{color:var(--ink);}
@@ -167,7 +167,7 @@ export default async function SupervisionPage() {
 
   // Frise du jour : même calcul et même rendu que le Cockpit opérationnel.
   const vue = buildCockpitView({ missions, affectations, surveillants, salles, now, jourLabel });
-  const frise = vue.demo ? null : vue.timeline;
+  const frises = vue.demo ? null : await chargerFrises({ missions: missionsBrutes, affectations: affectationsBrutes, surveillants, salles, aujourdhui, now });
 
   // Flux d'événements dérivé du réel (sans invention de faits).
   type Ev = { c: "a" | "w" | "o" | "i"; t: string; tx: React.ReactNode };
@@ -233,8 +233,7 @@ export default async function SupervisionPage() {
         </div>
 
         <div className="timeline">
-          <div className="th">Frise horaire — vue du jour</div>
-          {frise ? <FriseHoraire timeline={frise} /> : <p style={{ fontSize: "12.5px", color: "var(--dim)" }}>Aucune épreuve sur la journée.</p>}
+          {frises ? <FriseVues data={frises} /> : <><div className="th">Frise horaire — vue du jour</div><p style={{ fontSize: "12.5px", color: "var(--dim)", padding: "0 18px 12px" }}>Aucune épreuve sur la journée.</p></>}
         </div>
 
         <p className="foot">Écran <b>Supervision live</b> · thème sombre dédié · données réelles de la session active ({mission?.reference ?? "—"}). Horloge et flux mis à jour au chargement.</p>

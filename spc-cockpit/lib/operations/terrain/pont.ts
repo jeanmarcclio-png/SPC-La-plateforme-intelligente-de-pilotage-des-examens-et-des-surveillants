@@ -96,3 +96,39 @@ export function affectationsDuJour(input: {
 
   return { affectations, requis: parPersonne.size + aPourvoir, salles: sallesDuJour.size };
 }
+
+/**
+ * Vue « mission » d'une session terrain entière : une affectation par personne,
+ * tous jours confondus (créneaux cumulés, salles réunies, volant à part).
+ * Sert aux écrans qui raisonnent par mission (Missions, Surveillants), pas par jour.
+ */
+export function affectationsDeSession(input: Omit<Parameters<typeof affectationsDuJour>[0], "jour">): {
+  affectations: Affectation[];
+  salles: number;
+  personnes: number;
+} {
+  const jours = [...new Set(input.epreuves.map((e) => e.jour))].sort();
+  const parPersonne = new Map<number, Affectation>();
+  const toutesSalles = new Set<string>();
+  for (const jour of jours) {
+    for (const a of affectationsDuJour({ ...input, jour }).affectations) {
+      for (const c of [...(a.matinCreneaux ?? []), ...(a.apmCreneaux ?? [])]) if (c.salle) toutesSalles.add(c.salle);
+      const prec = parPersonne.get(a.surveillantId);
+      if (!prec) { parPersonne.set(a.surveillantId, { ...a }); continue; }
+      const salles = new Set([...(prec.salle ?? "").split(", "), ...(a.salle ?? "").split(", ")].filter(Boolean));
+      parPersonne.set(a.surveillantId, {
+        ...prec,
+        salle: [...salles].join(", "),
+        matin: prec.matin || a.matin,
+        apm: prec.apm || a.apm,
+        matinCreneaux: [...(prec.matinCreneaux ?? []), ...(a.matinCreneaux ?? [])],
+        apmCreneaux: [...(prec.apmCreneaux ?? []), ...(a.apmCreneaux ?? [])],
+        presence: prec.presence === "Absent" || a.presence === "Absent" ? "Absent"
+          : prec.presence === "Présent" && a.presence === "Présent" ? "Présent" : "En attente",
+      });
+    }
+  }
+  let n = 0;
+  const affectations = [...parPersonne.values()].map((a) => ({ ...a, id: -(++n) }));
+  return { affectations, salles: toutesSalles.size, personnes: affectations.length };
+}

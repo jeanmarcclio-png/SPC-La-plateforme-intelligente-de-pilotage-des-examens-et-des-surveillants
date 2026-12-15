@@ -11,7 +11,9 @@ import { getCurrentUser, getCurrentRole } from "@/lib/auth/session";
 import { getMissions, getAffectations, getSurveillants, getSalles, getIncidents } from "@/lib/operations/queries";
 import { buildCockpitView, DEMO_COCKPIT } from "@/lib/operations/cockpit";
 import { FriseHoraire } from "@/components/ops/FriseHoraire";
-import { surchargerJourneeTerrain } from "@/lib/operations/terrain/donnees";
+import { surchargerJourneeTerrain, chargerFrises } from "@/lib/operations/terrain/donnees";
+import { FriseVues } from "@/components/ops/FriseVues";
+import type { FrisesData } from "@/lib/operations/frises";
 import {
   COMMAND_CSS, CommandSidebar, initialesNom, nomDepuisEmail, libelleRole,
 } from "@/components/ops/command/shell";
@@ -120,6 +122,7 @@ export default async function CockpitOpsPage() {
   // Récupération résiliente : si Supabase n'est pas configuré (démo / preview),
   // l'écran retombe sur le jeu de référence plutôt que de faire une 500.
   let view = DEMO_COCKPIT;
+  let frises: FrisesData | null = null;
   try {
     const [missionsBrutes, affectationsBrutes, surveillants, salles] = await Promise.all([
       getMissions(), getAffectations(), getSurveillants(), getSalles(),
@@ -128,6 +131,7 @@ export default async function CockpitOpsPage() {
     const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
     const { missions, affectations, jourLabel } = await surchargerJourneeTerrain(missionsBrutes, affectationsBrutes, aujourdhui);
     view = buildCockpitView({ missions, affectations, surveillants, salles, jourLabel });
+    if (!view.demo) frises = await chargerFrises({ missions: missionsBrutes, affectations: affectationsBrutes, surveillants, salles, aujourdhui });
   } catch {
     /* jeu de démonstration */
   }
@@ -227,10 +231,12 @@ export default async function CockpitOpsPage() {
             <div>
               {/* TIMELINE */}
               <div className="panel">
-                <div className="ph"><span className="t">Frise horaire — vue du jour</span>
-                  <div className="seg"><span className="on">Jour</span><span>Semaine</span><span>Vue salle</span></div>
-                </div>
-                <FriseHoraire timeline={view.timeline} />
+                {frises ? <FriseVues data={frises} /> : (
+                  <>
+                    <div className="ph"><span className="t">Frise horaire — vue du jour</span></div>
+                    <FriseHoraire timeline={view.timeline} />
+                  </>
+                )}
               </div>
 
               {/* SESSIONS */}

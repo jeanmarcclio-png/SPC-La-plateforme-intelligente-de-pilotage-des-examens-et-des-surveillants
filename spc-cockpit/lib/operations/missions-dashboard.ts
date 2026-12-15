@@ -179,7 +179,11 @@ export function couvertureMission(mission: Mission, affectations: Affectation[])
 
 /** Salles distinctes réellement affectées sur la mission. */
 export function sallesAffectees(affectations: Affectation[]): number {
-  return new Set(affectations.filter((a) => a.salle).map((a) => a.salle)).size;
+  // Une affectation peut couvrir plusieurs salles (« A04, A21 ») ; le poste volant n'est pas une salle.
+  return new Set(
+    affectations.flatMap((a) => (a.salle ?? "").split(",").map((x) => x.trim()))
+      .filter((x) => x && !/^volant$/i.test(x)),
+  ).size;
 }
 
 function minutesCreneau(debut?: string, fin?: string): number {
