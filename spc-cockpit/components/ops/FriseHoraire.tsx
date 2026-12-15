@@ -41,7 +41,7 @@ export const pct = (hhmm: string) => {
 export function FriseHoraire({ timeline, avecStyle = true }: { timeline: CockpitTimeline; avecStyle?: boolean }) {
   const rows: Array<[string, CockpitTimeline["matin"], string]> = [
     ["MATIN", timeline.matin, "linear-gradient(90deg,#2E7BFF,#3f88ff)"],
-    ["APRÈS-MIDI", timeline.apm, "linear-gradient(90deg,#2aa85e,#36D477)"],
+    ["APRÈS-MIDI", timeline.apm, "linear-gradient(90deg,#e8900c,#f5a524)"],
   ];
   return (
     <div className="frise" role="img" aria-label={`Frise du jour : matin ${timeline.matin ? `${timeline.matin.debut}–${timeline.matin.fin}, ${timeline.matin.salles} salles` : "aucune épreuve"} ; après-midi ${timeline.apm ? `${timeline.apm.debut}–${timeline.apm.fin}, ${timeline.apm.salles} salles` : "aucune épreuve"}`}>
