@@ -256,3 +256,39 @@ describe("sélecteur de sessions", () => {
     expect(s.map((m) => m.id)).toEqual([3, 4, 1]);
   });
 });
+
+describe("session terrain sur plusieurs jours", () => {
+  const mission: Mission = {
+    id: 99, reference: "EX-TEST", client: "Campus Test", dateMission: "2027-01-04",
+    type: "Examen", nbSalles: 2, nbSurveillants: 1, montantHT: 1000, statut: "Planifiée",
+  };
+  const surv: Surveillant[] = [{ id: 1, nom: "Test Un", role: "Surveillant salle", statut: "Disponible", nbExamens: 0, heures: 0, note: 4, tauxHoraire: 18 }];
+  // Même horaire deux jours de suite : ce n'est ni un chevauchement ni une surcharge.
+  const aff: Affectation = {
+    id: -1, missionId: 99, surveillantId: 1, statut: "Confirmé", salle: "A04, A21", matin: true, apm: true, presence: "En attente",
+    matinCreneaux: [
+      { debut: "08:30", fin: "12:15", salle: "A04", jour: "2027-01-04" },
+      { debut: "08:30", fin: "12:15", salle: "A21", jour: "2027-01-05" },
+    ],
+    apmCreneaux: [
+      { debut: "13:30", fin: "17:15", salle: "A04", jour: "2027-01-04" },
+      { debut: "13:30", fin: "17:15", salle: "A21", jour: "2027-01-05" },
+    ],
+  };
+
+  it("ne signale ni chevauchement ni surcharge d'un jour sur l'autre, et compte les salles distinctes", () => {
+    const vue = construireVueSession({ mission, missions: [mission], affectations: [aff], surveillants: surv });
+    expect(vue.sourceTerrain).toBe(true);
+    expect(vue.alertes.map((a) => a.code)).toEqual([]);
+    expect(vue.nbSalles).toBe(2);
+    expect(vue.heuresTotal).toBe(15);
+  });
+
+  it("signale toujours un vrai chevauchement le même jour", () => {
+    const doublon: Affectation = { ...aff, matinCreneaux: [
+      { debut: "08:30", fin: "12:15", jour: "2027-01-04" }, { debut: "10:00", fin: "11:00", jour: "2027-01-04" },
+    ] };
+    const vue = construireVueSession({ mission, missions: [mission], affectations: [doublon], surveillants: surv });
+    expect(vue.alertes.some((a) => a.code === "chevauchement")).toBe(true);
+  });
+});

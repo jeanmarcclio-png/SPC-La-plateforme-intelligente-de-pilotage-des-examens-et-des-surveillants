@@ -1,4 +1,5 @@
 import { getAffectations, getJournal, getMissions, getSurveillants } from "./queries";
+import { surchargerMissionsTerrain } from "./terrain/donnees";
 import { construireVueSession, sessionsSelectionnables, type VueSession } from "./planification-vue";
 import type { JournalEntry, Mission, Surveillant } from "./types";
 
@@ -17,9 +18,12 @@ export interface ContexteSession {
 }
 
 export async function chargerContexteSession(sessionParam?: string): Promise<ContexteSession> {
-  const [missions, surveillants, affectations, journal] = await Promise.all([
+  const [missionsBrutes, surveillants, affectationsBrutes, journal] = await Promise.all([
     getMissions(), getSurveillants(), getAffectations(), getJournal(),
   ]);
+  // Missions liées à une session terrain : salles et surveillants retenus viennent
+  // de la version de planning de référence (ex. janvier, sans affectations en base).
+  const { missions, affectations } = await surchargerMissionsTerrain(missionsBrutes, affectationsBrutes);
 
   const sessions = sessionsSelectionnables(missions);
   const demandee = sessionParam ? sessions.find((m) => String(m.id) === sessionParam) : undefined;
