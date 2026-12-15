@@ -3,7 +3,8 @@ export const dynamic = "force-dynamic";
 import { getMissions, getAffectations, getSalles, getSurveillants } from "@/lib/operations/queries";
 import { analyseCouverture } from "@/lib/operations/couverture";
 import { dateFR } from "@/lib/operations/format";
-import { sallesDe } from "@/lib/operations/cockpit";
+import { sallesDe, buildCockpitView } from "@/lib/operations/cockpit";
+import { FriseHoraire } from "@/components/ops/FriseHoraire";
 import { surchargerJourneeTerrain } from "@/lib/operations/terrain/donnees";
 import type { Affectation, Presence } from "@/lib/operations/types";
 
@@ -83,14 +84,9 @@ const CSS = `
 .svl .ev .d{width:7px;height:7px;border-radius:50%;margin-top:5px;flex:none;}
 .svl .ev.a .d{background:var(--alert);box-shadow:0 0 7px var(--alert);} .svl .ev.w .d{background:var(--amber);} .svl .ev.o .d{background:var(--ok);} .svl .ev.i .d{background:var(--ia);}
 .svl .ev .tx{line-height:1.4;} .svl .ev .tx b{font-weight:640;} .svl .ev.i .tx em{color:var(--ia);font-style:normal;font-weight:600;}
-.svl .timeline{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:20px;padding:15px 18px 20px;}
+.svl .timeline{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:20px;padding:15px 0 4px;}
+.svl .timeline .th{padding:0 18px;}
 .svl .timeline .th{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:15px;}
-.svl .tl{position:relative;height:52px;border-left:1px solid var(--line);border-right:1px solid var(--line);}
-.svl .tl .hh{position:absolute;top:-2px;bottom:-2px;width:1px;background:var(--line2);}
-.svl .tl .hh span{position:absolute;top:-15px;left:-14px;font-family:var(--mono);font-size:10px;color:var(--dim2);}
-.svl .tl .slot{position:absolute;height:16px;border-radius:4px;display:flex;align-items:center;padding:0 8px;font-size:10.5px;font-weight:600;color:#06120f;white-space:nowrap;overflow:hidden;}
-.svl .tl .now{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--alert);box-shadow:0 0 10px var(--alert);}
-.svl .tl .now::after{content:"MAINTENANT";position:absolute;top:-15px;left:6px;font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:var(--alert);}
 .svl .foot{margin-top:30px;font-size:12px;color:var(--dim);}
 .svl .foot b{color:var(--ink);}
 @media(prefers-reduced-motion:reduce){.svl *{animation:none!important;}.svl .vital .g i{transform:none;}}
@@ -101,13 +97,6 @@ function toMin(t?: string | null): number | null {
   const [h, m] = t.split(":").map(Number);
   if (Number.isNaN(h) || Number.isNaN(m)) return null;
   return h * 60 + m;
-}
-function firstCreneau(a: Affectation, periode: "matin" | "apm") {
-  const list = periode === "matin" ? a.matinCreneaux : a.apmCreneaux;
-  if (list?.length) return { debut: list[0].debut, fin: list[list.length - 1].fin };
-  if (periode === "matin" && a.matin) return { debut: a.matinDebut, fin: a.matinFin };
-  if (periode === "apm" && a.apm) return { debut: a.apmDebut, fin: a.apmFin };
-  return null;
 }
 
 export default async function SupervisionPage() {
@@ -176,18 +165,9 @@ export default async function SupervisionPage() {
   const sansSalle = actifs.filter((a) => !estVolant(a) && !sallesDe(a, "matin").length && !sallesDe(a, "apm").length).length;
   const alertesN = sousEffectif.length + absences.length + (sansSalle > 0 ? 1 : 0);
 
-  // Chronologie : amplitude matin / après-midi réelle.
-  const matinD: number[] = [], matinF: number[] = [], apmD: number[] = [], apmF: number[] = [];
-  for (const a of actifs) {
-    const m = firstCreneau(a, "matin"); const p = firstCreneau(a, "apm");
-    const md = toMin(m?.debut), mf = toMin(m?.fin), pd = toMin(p?.debut), pf = toMin(p?.fin);
-    if (md != null) matinD.push(md); if (mf != null) matinF.push(mf);
-    if (pd != null) apmD.push(pd); if (pf != null) apmF.push(pf);
-  }
-  const DAY0 = 8 * 60, DAY1 = 18 * 60, SPAN = DAY1 - DAY0;
-  const pct = (min: number) => Math.max(0, Math.min(100, ((min - DAY0) / SPAN) * 100));
-  const matinSlot = matinD.length ? { l: pct(Math.min(...matinD)), w: pct(Math.max(...matinF)) - pct(Math.min(...matinD)) } : null;
-  const apmSlot = apmD.length ? { l: pct(Math.min(...apmD)), w: pct(Math.max(...apmF)) - pct(Math.min(...apmD)) } : null;
+  // Frise du jour : même calcul et même rendu que le Cockpit opérationnel.
+  const vue = buildCockpitView({ missions, affectations, surveillants, salles, now, jourLabel });
+  const frise = vue.demo ? null : vue.timeline;
 
   // Flux d'événements dérivé du réel (sans invention de faits).
   type Ev = { c: "a" | "w" | "o" | "i"; t: string; tx: React.ReactNode };
@@ -253,15 +233,8 @@ export default async function SupervisionPage() {
         </div>
 
         <div className="timeline">
-          <div className="th">Chronologie du jour · 08:00 → 18:00</div>
-          <div className="tl">
-            {[8, 10, 12, 14, 16, 18].map((h, i) => (
-              <div className="hh" key={h} style={{ left: `${(i / 5) * 100}%` }}><span>{String(h).padStart(2, "0")}h</span></div>
-            ))}
-            {matinSlot && matinSlot.w > 0 && <div className="slot" style={{ left: `${matinSlot.l}%`, width: `${matinSlot.w}%`, top: "12px", background: "var(--brand)" }}>Matin · {sallesMatin.size} salles</div>}
-            {apmSlot && apmSlot.w > 0 && <div className="slot" style={{ left: `${apmSlot.l}%`, width: `${apmSlot.w}%`, top: "32px", background: "var(--amber)", color: "#1a1206" }}>Après-midi · {sallesApm.size} salles</div>}
-            {nowMin >= DAY0 && nowMin <= DAY1 && <div className="now" style={{ left: `${pct(nowMin)}%` }} />}
-          </div>
+          <div className="th">Frise horaire — vue du jour</div>
+          {frise ? <FriseHoraire timeline={frise} /> : <p style={{ fontSize: "12.5px", color: "var(--dim)" }}>Aucune épreuve sur la journée.</p>}
         </div>
 
         <p className="foot">Écran <b>Supervision live</b> · thème sombre dédié · données réelles de la session active ({mission?.reference ?? "—"}). Horloge et flux mis à jour au chargement.</p>
