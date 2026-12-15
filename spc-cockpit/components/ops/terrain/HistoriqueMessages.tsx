@@ -23,7 +23,7 @@ export function HistoriqueMessages({ sessionId, messages, vide, compact = false 
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <button type="button" className="text-left min-w-0" onClick={() => setOuvert(ouvert === m.id ? null : m.id!)} aria-expanded={ouvert === m.id}>
               <span className="text-[12.5px] font-semibold text-slate-800">{TYPE[m.type]}{m.objet ? ` — ${m.objet}` : ""}</span>
-              <span className="block text-[11.5px] text-slate-500">{m.createdAt ? new Date(m.createdAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : ""}{m.destinataires ? ` · ${m.destinataires}` : ""}</span>
+              <span className="block text-[11.5px] text-slate-500">{m.createdAt ? new Date(m.createdAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }) : ""}{m.destinataires ? ` · ${m.destinataires}` : ""}</span>
             </button>
             <div className="flex items-center gap-1.5">
               <Pastille ton={m.statut === "envoye" ? "succes" : m.statut === "valide" ? "accent" : "neutre"}>{m.statut === "envoye" ? "envoyé" : m.statut === "valide" ? "validé" : "brouillon"}</Pastille>

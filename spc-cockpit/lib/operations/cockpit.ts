@@ -222,7 +222,8 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
   const confirmationsPct = confTotal > 0 ? Math.round((confirmes / confTotal) * 100) : 0;
 
   // Prises de poste à venir : créneaux débutant dans les 2 prochaines heures.
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const hParis = now.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const nowMin = Number(hParis.slice(0, 2)) * 60 + Number(hParis.slice(3, 5));
   let prisesDePoste = 0;
   for (const a of actifs) {
     for (const c of [creneauDe(a, "matin"), creneauDe(a, "apm")]) {
@@ -299,7 +300,7 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
   return {
     missionLabel: `${active.client}${input.jourLabel ? ` — ${input.jourLabel}` : active.dateMission ? ` — ${active.dateMission}` : ""}`,
     dateLabel: input.jourLabel ? input.jourLabel.charAt(0).toUpperCase() + input.jourLabel.slice(1) : active.dateMission ?? "",
-    majHeure: now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    majHeure: now.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", second: "2-digit" }),
     kpis: {
       couverturePct: Math.round(couv.tauxCouverture * 100), postesCouverts, postesTotal,
       confirmationsPct, confirmes, confTotal,
@@ -307,7 +308,7 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
       alertesTotal, alertesCritiques, alertesRetards, alertesInfos,
       scoreIA, scoreLabel,
     },
-    timeline: { matin: collect("matin"), apm: collect("apm"), nowPct, nowLabel: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}` },
+    timeline: { matin: collect("matin"), apm: collect("apm"), nowPct, nowLabel: hParis },
     actions,
     sessions,
     sessionsEnCours: missions.filter((m) => m.statut === "En cours").length,

@@ -37,7 +37,7 @@ export async function telechargerExcel(d: DemandeClient) {
     ["Responsable client", fullName(d.responsableClient)],
     ["Responsable SPC", d.responsableSpc],
     ["Statut", d.statut],
-    ["Date de génération", new Date().toLocaleString("fr-FR")],
+    ["Date de génération", new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris" })],
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(synthese), "Synthèse demande");
 
@@ -115,7 +115,7 @@ export function imprimerFiche(d: DemandeClient) {
   <div class="head">
     <div><div class="brand">SPC <span>·</span> Surveillance d'examens</div>
       <h1>Fiche de demande client</h1><div class="ref">Référence ${esc(d.reference)} · Statut : ${esc(d.statut)}</div></div>
-    <div style="text-align:right" class="ref">Généré le ${new Date().toLocaleDateString("fr-FR")}<br>${esc(d.etablissement)}${d.campus ? " · " + esc(d.campus) : ""}</div>
+    <div style="text-align:right" class="ref">Généré le ${new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}<br>${esc(d.etablissement)}${d.campus ? " · " + esc(d.campus) : ""}</div>
   </div>
 
   <div class="kpis">

@@ -155,7 +155,7 @@ export function CopiloteBoard({
                       {j.ancienne ?? "—"} → <strong className="font-semibold text-[#0F1F3D]">{j.nouvelle ?? "—"}</strong>
                     </p>
                     <p className="text-[11px] text-[#98A2B3] mt-1">
-                      {new Date(j.createdAt).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" })} · {j.utilisateur}
+                      {new Date(j.createdAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" })} · {j.utilisateur}
                     </p>
                   </li>
                 ))}
@@ -335,7 +335,7 @@ export function CopiloteBoard({
                       <li key={j.id} className="text-[11.5px]">
                         <span className="font-semibold text-[#0F1F3D]">{j.objet}</span>
                         <span className="block text-[#98A2B3]">
-                          {new Date(j.createdAt).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · {j.utilisateur}
+                          {new Date(j.createdAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · {j.utilisateur}
                         </span>
                       </li>
                     ))}
