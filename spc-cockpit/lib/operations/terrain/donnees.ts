@@ -227,3 +227,41 @@ export async function surchargerJourneeTerrain(missions: Mission[], affectations
     return { missions, affectations };
   }
 }
+
+/**
+ * Session terrain qui couvre `jour` (la plus récente si plusieurs), hors sessions archivées.
+ * null sans base, sans session ou en cas d'erreur : l'appelant garde son affichage habituel.
+ */
+export async function sessionTerrainDuJour(jour: string): Promise<string | null> {
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("terrain_sessions")
+      .select("id")
+      .lte("date_debut", jour)
+      .gte("date_fin", jour)
+      .neq("statut", "archivee")
+      .order("date_debut", { ascending: false })
+      .limit(1);
+    return data?.[0]?.id ? String(data[0].id) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** La mission a-t-elle une session terrain qui couvre `jour` ? (requête légère, pour l'en-tête). */
+export async function missionCouverteLe(missionId: number, jour: string): Promise<boolean> {
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("terrain_sessions")
+      .select("id")
+      .eq("mission_id", missionId)
+      .lte("date_debut", jour)
+      .gte("date_fin", jour)
+      .limit(1);
+    return !!data?.length;
+  } catch {
+    return false;
+  }
+}

@@ -60,13 +60,12 @@ export function PresenceBoard({
                   </span>
                   <div className="min-w-0">
                     <div className="text-[13.5px] font-bold text-gray-900 truncate">{s?.nom ?? `Surveillant #${a.surveillantId}`}</div>
-                    <div className="text-[11.5px] text-gray-400">{a.roleMission ?? s?.role ?? ""}</div>
+                    <div className="text-[11.5px] text-gray-500 truncate">
+                      {[a.roleMission ?? s?.role, a.salle, [a.matin && a.matinDebut ? `${a.matinDebut}–${a.matinFin ?? ""}` : "", a.apm && a.apmDebut ? `${a.apmDebut}–${a.apmFin ?? ""}` : ""].filter(Boolean).join(" · ")].filter(Boolean).join(" · ")}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5 flex-shrink-0">
-                  <span className={`text-[12px] font-bold ${p === "Présent" ? "text-emerald-600" : p === "Absent" ? "text-red-500" : "text-gray-400"}`}>
-                    {p}
-                  </span>
                   <button
                     onClick={() => marquer(a, "Présent")}
                     disabled={pending}
