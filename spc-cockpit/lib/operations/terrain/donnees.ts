@@ -6,7 +6,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { demoDossier, demoSessions } from "./demo";
-import { affectationsDuJour } from "./pont";
+import { affectationsDuJour, affectationsDeSession } from "./pont";
 import { dateLongue } from "./temps";
 import type { Affectation, Mission } from "../types";
 import type {
@@ -263,5 +263,38 @@ export async function missionCouverteLe(missionId: number, jour: string): Promis
     return !!data?.length;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Missions rattachées à une session terrain : leurs affectations sont remplacées
+ * par la session entière (version validée + présences + volant), une ligne par
+ * personne, et leur nombre de salles par les salles réellement planifiées.
+ * Aucune écriture ; sans session ou en cas d'erreur, les données sont rendues telles quelles.
+ */
+export async function surchargerMissionsTerrain(missions: Mission[], affectations: Affectation[]): Promise<{ missions: Mission[]; affectations: Affectation[] }> {
+  try {
+    const ids = missions.map((m) => m.id);
+    if (!ids.length) return { missions, affectations };
+    const supabase = await createClient();
+    const { data } = await supabase.from("terrain_sessions").select("id, mission_id").in("mission_id", ids).neq("statut", "archivee");
+    if (!data?.length) return { missions, affectations };
+    let ms = missions;
+    let affs = affectations;
+    for (const s of data) {
+      const missionId = Number(s.mission_id);
+      const dossier = await chargerDossierTerrain(String(s.id));
+      if (!dossier?.reference) continue;
+      const r = affectationsDeSession({
+        missionId, epreuves: dossier.reference.epreuves, presences: dossier.presences,
+        volant: dossier.volantReference, coordinateurId: dossier.session.coordinateurId,
+      });
+      if (!r.affectations.length) continue;
+      affs = [...affs.filter((a) => a.missionId !== missionId), ...r.affectations];
+      ms = ms.map((m) => (m.id === missionId ? { ...m, nbSalles: r.salles || m.nbSalles } : m));
+    }
+    return { missions: ms, affectations: affs };
+  } catch {
+    return { missions, affectations };
   }
 }

@@ -352,3 +352,12 @@ describe("vue consolidée de la page", () => {
     expect(vue.lignes).toEqual([]);
   });
 });
+
+import { sallesAffectees as _sallesAffectees } from "../missions-dashboard";
+import { describe as _describe, it as _it, expect as _expect } from "vitest";
+_describe("sallesAffectees — affectations multi-salles", () => {
+  _it("compte chaque salle une fois et ignore le volant", () => {
+    const a = (salle: string) => ({ id: 1, missionId: 1, surveillantId: 1, statut: "Confirmé", salle, matin: true, apm: false, presence: "En attente" as const });
+    _expect(_sallesAffectees([a("A04, A21"), a("A21"), a("Volant"), a("E31, Volant")])).toBe(3);
+  });
+});

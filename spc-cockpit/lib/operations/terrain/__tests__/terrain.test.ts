@@ -7,7 +7,7 @@ import {
   controlerVersion,
   diffVersions, cellulesModifiees, postesPourvusModifies, codeSuivant,
   lirePlanningClient, resoudreNoms, lireDate,
-  smsConvocation, smsModification, compteRendu, creneauxDe, clauseIndicative, affectationsDuJour,
+  smsConvocation, smsModification, compteRendu, creneauxDe, clauseIndicative, affectationsDuJour, affectationsDeSession,
 } from "..";
 import type { Epreuve, Personne, Presence, CreneauVolant } from "..";
 
@@ -301,5 +301,14 @@ describe("pont vers le Dashboard / Cockpit", () => {
     // Le pointage est porté par chaque créneau : le matin pointé reste « Présent » même si l'après-midi est en attente.
     expect(a1.matinCreneaux?.[0].presence).toBe("Présent");
     expect(v.matinCreneaux?.[0].salle).toBeUndefined();
+  });
+
+  it("agrège la session entière par personne pour la vue Missions (salles réunies, créneaux cumulés)", () => {
+    const r = affectationsDeSession({ missionId: 23, epreuves: eps, volant, coordinateurId: COORD, presences: [] });
+    expect(r.salles).toBe(3); // A04, A15, E31 (le volant n'est pas une salle)
+    const a1 = r.affectations.find((a) => a.surveillantId === 1)!;
+    expect(a1.salle).toBe("A04, E31");
+    expect(r.affectations.find((a) => a.surveillantId === 3)!.salle).toBe("A04"); // jour suivant inclus
+    expect(r.personnes).toBe(4); // 1, 2, 3 + volant
   });
 });
