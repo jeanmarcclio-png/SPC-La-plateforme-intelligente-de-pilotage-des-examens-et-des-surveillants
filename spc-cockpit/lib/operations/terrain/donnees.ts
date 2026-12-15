@@ -8,7 +8,8 @@ import { createClient } from "@/lib/supabase/server";
 import { demoDossier, demoSessions } from "./demo";
 import { affectationsDuJour, affectationsDeSession } from "./pont";
 import { dateLongue } from "./temps";
-import type { Affectation, Mission } from "../types";
+import type { Affectation, Mission, Salle, Surveillant } from "../types";
+import { construireFrises, joursOuvresSemaine, type FrisesData } from "../frises";
 import type {
   CreneauVolant, Epreuve, ExceptionPause, MembreEquipe, MessageTerrain, NaturePoste,
   Personne, Presence, SessionTerrain, StatutPresence, StatutVersion, VersionPlanning,
@@ -194,37 +195,49 @@ export interface SurchargeJournee {
  * Aucune écriture : en cas d'erreur ou sans session, les données sont rendues telles quelles.
  */
 export async function surchargerJourneeTerrain(missions: Mission[], affectations: Affectation[], jour: string): Promise<SurchargeJournee> {
+  return (await surchargerJourneesTerrain(missions, affectations, [jour])).get(jour) ?? { missions, affectations };
+}
+
+/**
+ * Même surcharge que surchargerJourneeTerrain, pour plusieurs jours d'un coup
+ * (chaque dossier terrain n'est chargé qu'une fois). Un jour sans session terrain
+ * est rendu tel quel, sans jourLabel.
+ */
+export async function surchargerJourneesTerrain(missions: Mission[], affectations: Affectation[], jours: string[]): Promise<Map<string, SurchargeJournee>> {
+  const res = new Map<string, SurchargeJournee>(jours.map((j) => [j, { missions, affectations }]));
   try {
     const supabase = await createClient();
     const ids = missions.map((m) => m.id);
-    if (!ids.length) return { missions, affectations };
+    if (!ids.length || !jours.length) return res;
+    const tri = [...jours].sort();
     const { data } = await supabase
       .from("terrain_sessions")
       .select("id, mission_id")
       .in("mission_id", ids)
-      .lte("date_debut", jour)
-      .gte("date_fin", jour);
-    if (!data?.length) return { missions, affectations };
-
-    let ms = missions;
-    let affs = affectations;
-    let jourLabel: string | undefined;
+      .lte("date_debut", tri[tri.length - 1])
+      .gte("date_fin", tri[0]);
+    if (!data?.length) return res;
     for (const s of data) {
       const missionId = Number(s.mission_id);
       const dossier = await chargerDossierTerrain(String(s.id));
       if (!dossier?.reference) continue;
-      const j = affectationsDuJour({
-        missionId, jour, epreuves: dossier.reference.epreuves, presences: dossier.presences,
-        volant: dossier.volantReference, coordinateurId: dossier.session.coordinateurId,
-      });
-      if (!j.affectations.length) continue;
-      affs = [...affs.filter((a) => a.missionId !== missionId), ...j.affectations];
-      ms = ms.map((m) => (m.id === missionId ? { ...m, nbSurveillants: j.requis, nbSalles: j.salles || m.nbSalles } : m));
-      jourLabel = dateLongue(jour);
+      for (const jour of jours) {
+        const j = affectationsDuJour({
+          missionId, jour, epreuves: dossier.reference.epreuves, presences: dossier.presences,
+          volant: dossier.volantReference, coordinateurId: dossier.session.coordinateurId,
+        });
+        if (!j.affectations.length) continue;
+        const cur = res.get(jour)!;
+        res.set(jour, {
+          affectations: [...cur.affectations.filter((a) => a.missionId !== missionId), ...j.affectations],
+          missions: cur.missions.map((m) => (m.id === missionId ? { ...m, nbSurveillants: j.requis, nbSalles: j.salles || m.nbSalles } : m)),
+          jourLabel: dateLongue(jour),
+        });
+      }
     }
-    return { missions: ms, affectations: affs, jourLabel };
+    return res;
   } catch {
-    return { missions, affectations };
+    return res;
   }
 }
 
@@ -297,4 +310,17 @@ export async function surchargerMissionsTerrain(missions: Mission[], affectation
   } catch {
     return { missions, affectations };
   }
+}
+
+/** Données des trois vues de la frise (jour, semaine, salle) pour la journée `aujourdhui`. */
+export async function chargerFrises(input: {
+  missions: Mission[]; affectations: Affectation[]; surveillants: Surveillant[]; salles: Salle[]; aujourdhui: string; now?: Date;
+}): Promise<FrisesData> {
+  const jours = [...new Set([...joursOuvresSemaine(input.aujourdhui), input.aujourdhui])];
+  const parJour = await surchargerJourneesTerrain(input.missions, input.affectations, jours);
+  const journees = new Map([...parJour.entries()].map(([j, v]) => [j, { missions: v.missions, affectations: v.affectations, connu: !!v.jourLabel || j === input.aujourdhui }]));
+  return construireFrises({
+    aujourdhui: input.aujourdhui, jourLabel: parJour.get(input.aujourdhui)?.jourLabel, journees,
+    surveillants: input.surveillants, salles: input.salles, now: input.now,
+  });
 }
