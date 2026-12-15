@@ -153,7 +153,7 @@ export default async function SupervisionPage() {
       const code = c.salle?.trim();
       if (!code) continue;
       const occ = parSalle.get(code) ?? [];
-      occ.push({ nom: nomDe.get(a.surveillantId) ?? `#${a.surveillantId}`, debut: c.debut, fin: c.fin, presence: a.presence });
+      occ.push({ nom: nomDe.get(a.surveillantId) ?? `#${a.surveillantId}`, debut: c.debut, fin: c.fin, presence: c.presence ?? a.presence });
       parSalle.set(code, occ);
     }
   }

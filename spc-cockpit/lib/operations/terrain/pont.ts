@@ -32,7 +32,10 @@ export function affectationsDuJour(input: {
     if (!a) { a = { salles: new Set(), matin: [], apm: [], statuts: [], volant: false }; parPersonne.set(id, a); }
     return a;
   };
-  const ranger = (a: Acc, debut: string, fin: string, salle?: string) => (debut < "12:00" ? a.matin : a.apm).push({ debut, fin, salle });
+  const versOps = (st?: Presence["statut"]): Creneau["presence"] =>
+    st === "absent" || st === "remplace" ? "Absent" : st === "present" || st === "retard" ? "Présent" : "En attente";
+  const ranger = (a: Acc, debut: string, fin: string, salle?: string, st?: Presence["statut"]) =>
+    (debut < "12:00" ? a.matin : a.apm).push({ debut, fin, salle, presence: versOps(st) });
 
   let aPourvoir = 0;
   const sallesDuJour = new Set<string>();
@@ -45,8 +48,9 @@ export function affectationsDuJour(input: {
       if (p.nature === "renfort") continue;
       const a = acc(p.surveillantId);
       if (e.salle) a.salles.add(e.salle);
-      ranger(a, e.debut, e.fin, e.salle);
-      a.statuts.push(presenceDe.get(`${e.cle}#${p.rang}`)?.statut);
+      const st = presenceDe.get(`${e.cle}#${p.rang}`)?.statut;
+      ranger(a, e.debut, e.fin, e.salle, st);
+      a.statuts.push(st);
     }
   }
   const joursEmarges = presences.length > 0 && epreuves.some((e) => e.jour === jour && e.postes.some((p) => presenceDe.has(`${e.cle}#${p.rang}`)));
@@ -56,7 +60,7 @@ export function affectationsDuJour(input: {
     const a = acc(id);
     a.volant = true;
     a.salles.add("Volant");
-    ranger(a, v.debut, v.fin);
+    ranger(a, v.debut, v.fin, undefined, joursEmarges ? "present" : undefined);
     a.statuts.push(joursEmarges ? "present" : undefined);
   }
 

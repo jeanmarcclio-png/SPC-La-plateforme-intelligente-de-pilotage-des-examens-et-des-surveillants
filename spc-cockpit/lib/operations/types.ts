@@ -54,6 +54,8 @@ export interface Creneau {
   fin: string;
   /** Salle du créneau, quand elle est connue (ex. session terrain). Absente pour le volant. */
   salle?: string;
+  /** Pointage de ce créneau précis (session terrain), indépendant du reste de la journée. */
+  presence?: Presence;
 }
 
 export interface Affectation {
