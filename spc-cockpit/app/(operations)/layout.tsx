@@ -6,6 +6,8 @@ import { dateFR, dateCourteFR } from "@/lib/operations/format";
 import { selectionnerMissionActive } from "@/lib/operations/missions-dashboard";
 import { getMyOrganizations, getActiveOrgId, requireActiveOrgId } from "@/lib/auth/org";
 import { getCurrentUser, getCurrentRole } from "@/lib/auth/session";
+import { missionCouverteLe } from "@/lib/operations/terrain/donnees";
+import { dateLongue } from "@/lib/operations/terrain/temps";
 
 function nomDepuisEmail(email?: string | null): string {
   if (!email) return "Utilisateur SPC";
@@ -38,7 +40,12 @@ export default async function OperationsLayout({ children }: { children: React.R
 
   // Même sélection que la page Missions (source unique, cf. missions-dashboard).
   const active = selectionnerMissionActive(missions);
-  const activeMissionLabel = active ? `${active.client} — ${dateFR(active.dateMission)}` : null;
+  // Session terrain en cours sur la mission active : on affiche la journée du jour, pas la date de création de la mission.
+  const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const enCoursAujourdhui = active ? await missionCouverteLe(active.id, aujourdhui) : false;
+  const activeMissionLabel = active
+    ? `${active.client} — ${enCoursAujourdhui ? dateLongue(aujourdhui) : dateFR(active.dateMission)}`
+    : null;
 
   // Missions du sélecteur : les plus récentes (mission active en tête).
   const missionOptions: MissionOption[] = [...missions]

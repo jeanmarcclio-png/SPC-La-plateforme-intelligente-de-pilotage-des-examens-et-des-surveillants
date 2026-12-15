@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
     const tresChaudes = prospects?.filter((p) => p.niveau === cfg.scoring.labels[0]).length ?? 0;
     const pipelineCA = prospects?.reduce((s, p) => s + (parseFloat(p.valeur_potentielle ?? "0") || 0), 0) ?? 0;
 
-    const today = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
     // Défense en profondeur RGPD : les noms d'établissements (raison sociale)
     // ne sont pas des données personnelles et restent lisibles, mais tout

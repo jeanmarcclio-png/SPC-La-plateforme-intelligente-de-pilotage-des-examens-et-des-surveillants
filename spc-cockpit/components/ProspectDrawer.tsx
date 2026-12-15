@@ -95,7 +95,7 @@ export function ProspectDrawer({ prospect, onClose, onUpdated, allProspects, cur
   const pipelineIdx = STATUT_PIPELINE.indexOf(statut);
 
   function handleLog(type: string) {
-    const today = new Date().toLocaleDateString("fr-FR");
+    const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
     const entry = `${type} — ${today}`;
     const lines = interaction ? [entry, ...interaction.split("\n").filter(Boolean).slice(0, 4)] : [entry];
     const newVal = lines.join("\n");

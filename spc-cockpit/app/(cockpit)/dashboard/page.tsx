@@ -80,7 +80,7 @@ export default async function DashboardPage() {
   const risks           = detectRisks({ prospects, totalAlertes: actionsUrgentes, urgentEcheances });
   const insights        = generateInsights({ prospects, campagnes, totalAlertes: actionsUrgentes, urgentEcheances });
 
-  const dateStr = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  const dateStr = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" });
 
   const prospectsTrend   = [Math.max(0,total-8), Math.max(0,total-6), Math.max(0,total-5), Math.max(0,total-3), Math.max(0,total-2), Math.max(0,total-1), total];
   const chaudTrend       = [Math.max(0,tresChaudes-4), Math.max(0,tresChaudes-3), Math.max(0,tresChaudes-2), Math.max(0,tresChaudes-2), Math.max(0,tresChaudes-1), tresChaudes, tresChaudes];

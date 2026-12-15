@@ -116,6 +116,21 @@ function creneauDe(a: Affectation, periode: "matin" | "apm"): { debut?: string; 
   return null;
 }
 
+/**
+ * Salles d'une demi-journée. Si les créneaux portent leur salle (session
+ * terrain), on compte salle par salle — le volant n'en occupe aucune ; sinon
+ * on retombe sur la salle de l'affectation.
+ */
+/** Salles réellement tenues sur une demi-journée (créneaux), sans le volant. */
+export function sallesDe(a: Affectation, periode: "matin" | "apm"): string[] {
+  const list = periode === "matin" ? a.matinCreneaux : a.apmCreneaux;
+  if (list?.some((c) => c.salle !== undefined || /volant/i.test(a.roleMission ?? ""))) {
+    return list.map((c) => c.salle?.trim()).filter((x): x is string => !!x);
+  }
+  if (!creneauDe(a, periode)) return [];
+  return a.salle?.trim() ? [a.salle.trim()] : [];
+}
+
 // ---------------------------------------------------------------------------
 // Jeu de démonstration — calé sur la référence visuelle (bleu nuit premium).
 // ---------------------------------------------------------------------------
@@ -175,6 +190,8 @@ export interface CockpitInput {
   surveillants: Surveillant[];
   salles: Salle[];
   now?: Date;
+  /** Journée affichée (ex. « lundi 14 décembre ») quand une session terrain est en cours. */
+  jourLabel?: string;
 }
 
 export function buildCockpitView(input: CockpitInput): CockpitView {
@@ -205,7 +222,8 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
   const confirmationsPct = confTotal > 0 ? Math.round((confirmes / confTotal) * 100) : 0;
 
   // Prises de poste à venir : créneaux débutant dans les 2 prochaines heures.
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const hParis = now.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const nowMin = Number(hParis.slice(0, 2)) * 60 + Number(hParis.slice(3, 5));
   let prisesDePoste = 0;
   for (const a of actifs) {
     for (const c of [creneauDe(a, "matin"), creneauDe(a, "apm")]) {
@@ -267,7 +285,7 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
     for (const a of actifs) {
       const c = creneauDe(a, per);
       const d = toMin(c?.debut), f = toMin(c?.fin);
-      if (d != null) { deb.push(d); survN++; if (a.salle) sallesSet.add(a.salle.trim()); }
+      if (d != null) { deb.push(d); survN++; for (const x of sallesDe(a, per)) sallesSet.add(x); }
       if (f != null) fin.push(f);
     }
     if (!deb.length) return undefined;
@@ -277,12 +295,12 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
   const DAY0 = 7 * 60, DAY1 = 19 * 60;
   const nowPct = nowMin >= DAY0 && nowMin <= DAY1 ? ((nowMin - DAY0) / (DAY1 - DAY0)) * 100 : null;
 
-  const sallesAffectees = new Set(actifs.filter((a) => a.salle).map((a) => a.salle)).size;
+  const sallesAffectees = new Set(actifs.flatMap((a) => [...sallesDe(a, "matin"), ...sallesDe(a, "apm")])).size;
 
   return {
-    missionLabel: `${active.client}${active.dateMission ? ` — ${active.dateMission}` : ""}`,
-    dateLabel: active.dateMission ?? "",
-    majHeure: now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    missionLabel: `${active.client}${input.jourLabel ? ` — ${input.jourLabel}` : active.dateMission ? ` — ${active.dateMission}` : ""}`,
+    dateLabel: input.jourLabel ? input.jourLabel.charAt(0).toUpperCase() + input.jourLabel.slice(1) : active.dateMission ?? "",
+    majHeure: now.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", second: "2-digit" }),
     kpis: {
       couverturePct: Math.round(couv.tauxCouverture * 100), postesCouverts, postesTotal,
       confirmationsPct, confirmes, confTotal,
@@ -290,7 +308,7 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
       alertesTotal, alertesCritiques, alertesRetards, alertesInfos,
       scoreIA, scoreLabel,
     },
-    timeline: { matin: collect("matin"), apm: collect("apm"), nowPct, nowLabel: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}` },
+    timeline: { matin: collect("matin"), apm: collect("apm"), nowPct, nowLabel: hParis },
     actions,
     sessions,
     sessionsEnCours: missions.filter((m) => m.statut === "En cours").length,

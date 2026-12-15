@@ -68,7 +68,7 @@ export default async function ReportingPage() {
   ];
 
   const campagneActive = campagnes.find((c) => c.statut === "Actif") ?? campagnes[0];
-  const todayStr = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  const todayStr = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" });
 
   return (
     <>

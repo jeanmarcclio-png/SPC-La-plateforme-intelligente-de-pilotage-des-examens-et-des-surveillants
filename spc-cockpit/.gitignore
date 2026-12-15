@@ -47,3 +47,7 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# seeds contenant des données personnelles réelles (jamais versionnés)
+/supabase/seed/private/
+*.private.sql

@@ -45,4 +45,20 @@ describe("buildCockpitView", () => {
     expect(v.kpis.scoreIA).toBeGreaterThanOrEqual(0);
     expect(v.kpis.scoreIA).toBeLessThanOrEqual(10);
   });
+
+  it("compte les salles par demi-journée à partir des créneaux (session terrain), sans le volant", () => {
+    const affs: Affectation[] = [
+      { id: -1, missionId: 1, surveillantId: 10, statut: "Confirmé", salle: "A21, A16", matin: true, apm: true, presence: "Présent",
+        matinCreneaux: [{ debut: "08:30", fin: "11:15", salle: "A21" }], apmCreneaux: [{ debut: "12:30", fin: "15:15", salle: "A16" }] },
+      { id: -2, missionId: 1, surveillantId: 11, statut: "Confirmé", salle: "A22, E31", matin: true, apm: true, presence: "Présent",
+        matinCreneaux: [{ debut: "08:30", fin: "11:15", salle: "A22" }], apmCreneaux: [{ debut: "12:30", fin: "16:15", salle: "E31" }] },
+      { id: -3, missionId: 1, surveillantId: 12, roleMission: "Surveillant volant", statut: "Confirmé", salle: "Volant", matin: true, apm: true, presence: "Présent",
+        matinCreneaux: [{ debut: "07:30", fin: "13:20" }], apmCreneaux: [{ debut: "13:20", fin: "17:15" }] },
+    ];
+    const v = buildCockpitView({ missions: [mission], affectations: affs, surveillants, salles });
+    expect(v.timeline.apm?.salles).toBe(2);
+    expect(v.timeline.matin?.salles).toBe(2);
+    expect(v.sallesRatio.startsWith("4 /")).toBe(true);
+  });
 });
+

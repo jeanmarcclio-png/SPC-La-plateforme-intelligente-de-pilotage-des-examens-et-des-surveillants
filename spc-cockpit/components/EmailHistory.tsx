@@ -65,7 +65,7 @@ export function EmailHistoryButton({ prospectId, prospectNom }: { prospectId: st
                     <div className="flex-1 min-w-0">
                       <div className="text-[12px] font-semibold text-gray-800 truncate">{log.subject}</div>
                       <div className="text-[11px] text-gray-400 mt-0.5">
-                        {new Date(log.sent_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                        {new Date(log.sent_at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                       </div>
                     </div>
                     <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${statusColors[log.status] ?? "bg-gray-100 text-gray-500"}`}>
