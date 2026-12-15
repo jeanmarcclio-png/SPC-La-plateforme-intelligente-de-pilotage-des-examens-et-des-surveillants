@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCockpitView, DEMO_COCKPIT } from "../cockpit";
+import { buildCockpitView, DEMO_COCKPIT, etatCreneau } from "../cockpit";
 import type { Affectation, Mission, Salle, Surveillant } from "../types";
 
 const mission: Mission = {
@@ -60,5 +60,23 @@ describe("buildCockpitView", () => {
     expect(v.timeline.matin?.salles).toBe(2);
     expect(v.sallesRatio.startsWith("4 /")).toBe(true);
   });
-});
 
+  it("passe un créneau à « Terminé » une fois l'heure de fin dépassée (heure de Paris)", () => {
+    // 15/12 à 15h59 heure de Paris = 14h59 UTC.
+    const now = new Date("2026-12-15T14:59:00Z");
+    const affs: Affectation[] = [
+      { id: -1, missionId: 1, surveillantId: 10, statut: "Confirmé", salle: "A21, A16", matin: true, apm: true, presence: "Présent",
+        matinCreneaux: [{ debut: "08:30", fin: "11:15", salle: "A21" }], apmCreneaux: [{ debut: "13:30", fin: "16:15", salle: "A16" }] },
+    ];
+    const v = buildCockpitView({ missions: [mission], affectations: affs, surveillants, salles, now });
+    const s = v.sessions[0];
+    expect(s.matin).toMatchObject({ etat: "Terminé", etatClass: "fin" });
+    expect(s.apm).toMatchObject({ etat: "En cours", etatClass: "enc" });
+  });
+
+  it("distingue à venir / en cours / terminé", () => {
+    expect(etatCreneau("13:30", "16:15", 12 * 60)).toEqual({ etat: "À venir", etatClass: "pre" });
+    expect(etatCreneau("13:30", "16:15", 13 * 60 + 30)).toEqual({ etat: "En cours", etatClass: "enc" });
+    expect(etatCreneau("13:30", "16:15", 16 * 60 + 15)).toEqual({ etat: "Terminé", etatClass: "fin" });
+  });
+});
