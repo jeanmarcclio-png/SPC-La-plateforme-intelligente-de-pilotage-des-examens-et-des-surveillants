@@ -65,7 +65,7 @@ const CSS = `
 .ckp .salle{display:inline-flex;align-items:center;gap:6px;font-weight:650}
 .ckp .salle svg{color:var(--cyan-info)}
 .ckp .cre .st{font-size:10px;margin-top:1px}
-.ckp .st-enc{color:var(--green-bright)}.ckp .st-att{color:var(--orange-warning)}.ckp .st-pre{color:var(--cyan-info)}
+.ckp .st-enc{color:var(--green-bright)}.ckp .st-att{color:var(--orange-warning)}.ckp .st-pre{color:var(--cyan-info)}.ckp .st-fin{color:var(--text-secondary)}
 .ckp .dash{color:var(--text-disabled)}
 .ckp .stat{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650}
 .ckp .stat .d{width:7px;height:7px;border-radius:50%}

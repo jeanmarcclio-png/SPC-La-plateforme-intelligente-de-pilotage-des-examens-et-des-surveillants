@@ -52,8 +52,8 @@ export interface CockpitAction {
 
 export interface CockpitCreneau {
   horaire: string; // "08:30 – 14:30"
-  etat: string; // "En cours" | "En attente" | "En préparation"
-  etatClass: "enc" | "att" | "pre";
+  etat: string; // "À venir" | "En cours" | "Terminé" (démo : "En attente", "En préparation")
+  etatClass: "enc" | "att" | "pre" | "fin";
 }
 export interface CockpitSession {
   initials: string;
@@ -99,6 +99,14 @@ function initiales(nom: string): string {
   if (parts.length === 0) return "??";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+/** État d'un créneau du jour selon l'heure de Paris : à venir, en cours ou terminé. */
+export function etatCreneau(debut: string, fin: string, nowMin: number): { etat: string; etatClass: CockpitCreneau["etatClass"] } {
+  const d = toMin(debut), f = toMin(fin);
+  if (f != null && nowMin >= f) return { etat: "Terminé", etatClass: "fin" };
+  if (d != null && nowMin < d) return { etat: "À venir", etatClass: "pre" };
+  return { etat: "En cours", etatClass: "enc" };
 }
 
 function toMin(t?: string | null): number | null {
@@ -246,13 +254,13 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
     if (enRetard) { statut = "En retard"; statutClass = "wa"; }
     else if (sansSalle) { statut = "Charge critique"; statutClass = "cr"; }
     else if (a.presence === "En attente" && p) { statut = "À surveiller"; statutClass = "wa"; }
-    const mkCre = (c: { debut?: string; fin?: string } | null, etat: string, cls: "enc" | "att" | "pre"): CockpitCreneau | null =>
-      c && c.debut && c.fin ? { horaire: `${c.debut} – ${c.fin}`, etat, etatClass: cls } : null;
+    const mkCre = (c: { debut?: string; fin?: string } | null): CockpitCreneau | null =>
+      c && c.debut && c.fin ? { horaire: `${c.debut} – ${c.fin}`, ...etatCreneau(c.debut, c.fin, nowMin) } : null;
     return {
       initials: initiales(nom), color: AVATAR_COLORS[i % AVATAR_COLORS.length],
       nom, role, coord, salle: (a.salle ?? "—").trim() || "—",
-      matin: mkCre(m, "En cours", "enc"),
-      apm: mkCre(p, a.presence === "En attente" ? "En attente" : "En cours", a.presence === "En attente" ? "att" : "enc"),
+      matin: mkCre(m),
+      apm: mkCre(p),
       statut, statutClass, conf: a.presence === "Présent" ? "ok" : "wa",
     };
   });
