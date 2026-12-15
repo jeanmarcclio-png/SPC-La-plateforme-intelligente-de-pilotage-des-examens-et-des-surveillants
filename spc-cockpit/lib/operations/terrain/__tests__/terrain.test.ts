@@ -106,6 +106,8 @@ describe("heures", () => {
     expect(de(1).effectueesMin).toBe(225);
     expect(de(2).effectueesMin).toBe(0);
     expect(de(2).absences).toBe(1);
+    // Règle 7 : le créneau remplacé est retiré des heures prévues du titulaire.
+    expect(de(2).prevuesMin).toBe(0);
     expect(de(4).effectueesMin).toBe(165);
     expect(de(4).remplacementsAssures).toBe(1);
     expect(de(3).effectueesMin).toBe(90);
@@ -113,7 +115,7 @@ describe("heures", () => {
     // Coordinateur : B22 (5h50) + volant 4h00 le 09 + 4h45 le 10 ; effectué = 09 seulement (jour émargé).
     expect(de(COORD).prevuesMin).toBe(350 + 240 + 285);
     expect(de(COORD).effectueesMin).toBe(350 + 240);
-    expect(b.prevuesHorsCoordinateurMin).toBe(225 + 165 + 105 + 225);
+    expect(b.prevuesHorsCoordinateurMin).toBe(225 + 0 + 105 + 225);
   });
 });
 
@@ -268,7 +270,8 @@ describe("messages", () => {
     expect(cr.corps.startsWith("Bonsoir à tous,")).toBe(true);
     expect(cr.corps).toContain("DURAND Hélène (B12) – remplacé(e) par le surveillant volant");
     expect(cr.corps).toContain("Toutes les salles ont été couvertes.");
-    expect(cr.corps).toContain("Heures surveillants (hors volant) : 5h45 effectuées sur 7h45 prévues.");
+    // Règle 7 : le créneau remplacé (2h00) sort des heures prévues du titulaire.
+    expect(cr.corps).toContain("Heures surveillants (hors volant) : 5h45 effectuées sur 5h45 prévues.");
     const client = compteRendu({ periode: "journee", destinataire: "client", jours: ["2026-12-14"], epreuves: eps, presences, volant: [], coordinateurId: COORD, nomDe, ctx });
     expect(client.corps).not.toContain("Heures surveillants");
   });

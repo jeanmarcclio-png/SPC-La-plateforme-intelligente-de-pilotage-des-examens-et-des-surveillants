@@ -11,6 +11,8 @@
 //     (sauf coordinateur) ; une durée réelle saisie remplace la durée prévue.
 //  6. Les heures « effectuées » ne concernent que les épreuves émargées ;
 //     un créneau volant est effectué dès qu'un émargement existe ce jour-là.
+//  7. Un créneau « remplacé » est retiré des heures prévues du titulaire et
+//     compté en absence (il n'a plus d'heures à effectuer sur ce créneau).
 
 import { dureeMin } from "./temps";
 import type { CreneauVolant, Epreuve, Poste, Presence } from "./types";
@@ -83,6 +85,7 @@ export function calculerHeures(
         if (pr.statut === "retard") titulaire.retards++;
       } else {
         titulaire.absences++;
+        if (pr.statut === "remplace") titulaire.prevuesMin -= duree; // règle 7
         if (pr.statut === "remplace" && pr.remplaceParId != null && pr.remplaceParId !== coordinateurId) {
           const r = get(pr.remplaceParId);
           r.effectueesMin += reelle;
