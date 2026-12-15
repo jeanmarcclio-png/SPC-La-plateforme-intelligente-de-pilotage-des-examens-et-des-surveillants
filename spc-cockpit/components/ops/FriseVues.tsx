@@ -7,7 +7,7 @@ import type { FrisesData } from "@/lib/operations/frises";
 type Vue = "jour" | "semaine" | "salle";
 const TITRES: Record<Vue, string> = { jour: "Frise horaire — vue du jour", semaine: "Frise horaire — vue de la semaine", salle: "Frise horaire — vue par salle" };
 const BLEU = "linear-gradient(90deg,#2E7BFF,#3f88ff)";
-const VERT = "linear-gradient(90deg,#2aa85e,#36D477)";
+const ORANGE = "linear-gradient(90deg,#e8900c,#f5a524)"; // après-midi
 
 function Grille({ nowPct, nowLabel, hauteur }: { nowPct?: number | null; nowLabel?: string; hauteur: number }) {
   return (
@@ -56,7 +56,7 @@ export function FriseVues({ data }: { data: FrisesData }) {
               <div className="lab"><div className="p">{j.label}{j.aujourdhui ? " ·" : ""}</div><div className="hh">{j.timeline ? `${(j.timeline.matin ?? j.timeline.apm)!.debut} – ${(j.timeline.apm ?? j.timeline.matin)!.fin}` : "—"}</div></div>
               <div className="track" style={{ height: 40 }}>
                 {j.timeline?.matin ? <div className="bar demi" title={`Matin ${j.timeline.matin.debut}–${j.timeline.matin.fin}`} style={{ left: `${pct(j.timeline.matin.debut)}%`, width: `${Math.max(6, pct(j.timeline.matin.fin) - pct(j.timeline.matin.debut))}%`, background: BLEU, top: 2 }}>{j.timeline.matin.salles} salles · {j.timeline.matin.surveillants} surv.</div> : null}
-                {j.timeline?.apm ? <div className="bar demi" title={`Après-midi ${j.timeline.apm.debut}–${j.timeline.apm.fin}`} style={{ left: `${pct(j.timeline.apm.debut)}%`, width: `${Math.max(6, pct(j.timeline.apm.fin) - pct(j.timeline.apm.debut))}%`, background: VERT, top: 21 }}>{j.timeline.apm.salles} salles · {j.timeline.apm.surveillants} surv.</div> : null}
+                {j.timeline?.apm ? <div className="bar demi" title={`Après-midi ${j.timeline.apm.debut}–${j.timeline.apm.fin}`} style={{ left: `${pct(j.timeline.apm.debut)}%`, width: `${Math.max(6, pct(j.timeline.apm.fin) - pct(j.timeline.apm.debut))}%`, background: ORANGE, top: 21 }}>{j.timeline.apm.salles} salles · {j.timeline.apm.surveillants} surv.</div> : null}
               </div>
             </div>
           ))}
@@ -73,7 +73,7 @@ export function FriseVues({ data }: { data: FrisesData }) {
               <div className="track" style={{ height: 34 }}>
                 {s.creneaux.map((c, i) => (
                   <div key={i} className="bloc" title={`${c.debut}–${c.fin} · ${c.nom}`}
-                    style={{ left: `${pct(c.debut)}%`, width: `${Math.max(3, pct(c.fin) - pct(c.debut))}%`, background: c.periode === "matin" ? BLEU : VERT }}>
+                    style={{ left: `${pct(c.debut)}%`, width: `${Math.max(3, pct(c.fin) - pct(c.debut))}%`, background: c.periode === "matin" ? BLEU : ORANGE }}>
                     {nomCourt(c.nom)}
                   </div>
                 ))}
