@@ -56,6 +56,8 @@ export interface Creneau {
   salle?: string;
   /** Pointage de ce créneau précis (session terrain), indépendant du reste de la journée. */
   presence?: Presence;
+  /** Jour du créneau (AAAA-MM-JJ) quand une affectation couvre plusieurs jours (session terrain). */
+  jour?: string;
 }
 
 export interface Affectation {

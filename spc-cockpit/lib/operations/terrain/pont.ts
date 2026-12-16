@@ -35,7 +35,7 @@ export function affectationsDuJour(input: {
   const versOps = (st?: Presence["statut"]): Creneau["presence"] =>
     st === "absent" || st === "remplace" ? "Absent" : st === "present" || st === "retard" ? "Présent" : "En attente";
   const ranger = (a: Acc, debut: string, fin: string, salle?: string, st?: Presence["statut"]) =>
-    (debut < "12:00" ? a.matin : a.apm).push({ debut, fin, salle, presence: versOps(st) });
+    (debut < "12:00" ? a.matin : a.apm).push({ debut, fin, salle, presence: versOps(st), jour });
 
   let aPourvoir = 0;
   const sallesDuJour = new Set<string>();

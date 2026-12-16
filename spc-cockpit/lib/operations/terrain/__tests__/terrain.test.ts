@@ -300,7 +300,7 @@ describe("pont vers le Dashboard / Cockpit", () => {
     const v = r.affectations.find((a) => a.surveillantId === COORD)!;
     expect(v).toMatchObject({ roleMission: "Surveillant volant", salle: "Volant", presence: "Présent", matinDebut: "07:30", apmFin: "17:15" });
     expect(r.affectations.some((a) => a.surveillantId === 3)).toBe(false);
-    expect(a1.apmCreneaux).toEqual([{ debut: "12:30", fin: "16:15", salle: "E31", presence: "En attente" }]);
+    expect(a1.apmCreneaux).toEqual([{ debut: "12:30", fin: "16:15", salle: "E31", presence: "En attente", jour: J }]);
     // Le pointage est porté par chaque créneau : le matin pointé reste « Présent » même si l'après-midi est en attente.
     expect(a1.matinCreneaux?.[0].presence).toBe("Présent");
     expect(v.matinCreneaux?.[0].salle).toBeUndefined();

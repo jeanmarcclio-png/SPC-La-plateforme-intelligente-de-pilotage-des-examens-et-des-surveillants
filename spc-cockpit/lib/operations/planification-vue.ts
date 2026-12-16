@@ -102,7 +102,21 @@ export interface LigneAffectation {
 /** Seuil au-delà duquel la charge d'une journée est signalée (prompt §7.4). */
 export const SEUIL_CHARGE_JOUR_H = 9;
 
+/** Regroupe les créneaux par jour (une affectation de session terrain couvre plusieurs jours). */
+function parJour(creneaux: Creneau[]): Creneau[][] {
+  const g = new Map<string, Creneau[]>();
+  for (const c of creneaux) {
+    const k = c.jour ?? "";
+    g.set(k, [...(g.get(k) ?? []), c]);
+  }
+  return [...g.values()];
+}
+
 function chevauchent(creneaux: Creneau[]): boolean {
+  return parJour(creneaux).some(chevauchentMemeJour);
+}
+
+function chevauchentMemeJour(creneaux: Creneau[]): boolean {
   const bornes = creneaux
     .map((c) => [minutes(c.debut), minutes(c.fin)] as const)
     .filter((b): b is readonly [number, number] => b[0] != null && b[1] != null)
@@ -136,8 +150,10 @@ function construireLigne(a: Affectation, survById: Map<number, Surveillant>): Li
   if (chevauchent(matin) || chevauchent(apm)) {
     ajouter("chevauchement", "critique", `${nom} : créneaux qui se chevauchent`);
   }
-  if (enHeures(min) > SEUIL_CHARGE_JOUR_H) {
-    ajouter("surcharge", "avertissement", `Disponibilité insuffisante : ${nom} — charge estimée à ${heuresFR(enHeures(min), 2)}`);
+  // Charge appréciée jour par jour (une session terrain s'étend sur plusieurs jours).
+  const minJourMax = Math.max(0, ...parJour([...matin, ...apm]).map((l) => l.reduce((n, c) => n + dureeMinutes(c), 0)));
+  if (enHeures(minJourMax) > SEUIL_CHARGE_JOUR_H) {
+    ajouter("surcharge", "avertissement", `Disponibilité insuffisante : ${nom} — charge estimée à ${heuresFR(enHeures(minJourMax), 2)} sur une journée`);
   }
 
   return {
@@ -267,9 +283,9 @@ export function conflitsSession(input: {
     if (!date) return [];
     const out: SupervisorAssignmentInput[] = [];
     creneauxDe(a, "matin").forEach((c, i) =>
-      out.push({ id: `${a.id}-m-${i}`, sessionId: `${date}-matin`, roomId: `${a.missionId}:${a.salle ?? ""}`, supervisorId: String(a.surveillantId), startTime: c.debut, endTime: c.fin }));
+      out.push({ id: `${a.id}-m-${i}`, sessionId: `${c.jour ?? date}-matin`, roomId: `${a.missionId}:${a.salle ?? ""}`, supervisorId: String(a.surveillantId), startTime: c.debut, endTime: c.fin }));
     creneauxDe(a, "apres-midi").forEach((c, i) =>
-      out.push({ id: `${a.id}-a-${i}`, sessionId: `${date}-apm`, roomId: `${a.missionId}:${a.salle ?? ""}`, supervisorId: String(a.surveillantId), startTime: c.debut, endTime: c.fin }));
+      out.push({ id: `${a.id}-a-${i}`, sessionId: `${c.jour ?? date}-apm`, roomId: `${a.missionId}:${a.salle ?? ""}`, supervisorId: String(a.surveillantId), startTime: c.debut, endTime: c.fin }));
     return out;
   });
   const dansSession = new Set(
@@ -388,6 +404,8 @@ export interface VueSession {
   suggestions: SuggestionCopilote[];
   /** Marge attendue après application du rééquilibrage proposé. */
   tauxMargeApres: number;
+  /** Planning issu d'une session terrain (lecture seule ici, modifiable dans Sessions terrain). */
+  sourceTerrain: boolean;
 }
 
 export function construireVueSession(input: {
@@ -447,7 +465,7 @@ export function construireVueSession(input: {
   return {
     mission,
     lignes,
-    nbSalles: new Set(lignes.map((l) => l.salle).filter(Boolean)).size,
+    nbSalles: new Set(lignes.flatMap((l) => l.salle.split(",").map((x) => x.trim())).filter((x) => x && x !== "Volant")).size,
     nbCreneaux: lignes.reduce((n, l) => n + l.matin.length + l.apm.length, 0),
     minutesTotal,
     heuresTotal,
@@ -461,6 +479,7 @@ export function construireVueSession(input: {
     compteurs: compteursFiltres(lignes),
     suggestions,
     tauxMargeApres,
+    sourceTerrain: propres.some((a) => a.id < 0),
   };
 }
 

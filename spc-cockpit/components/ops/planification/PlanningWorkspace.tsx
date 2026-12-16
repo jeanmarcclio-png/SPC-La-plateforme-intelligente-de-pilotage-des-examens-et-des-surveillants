@@ -187,7 +187,9 @@ export function PlanningWorkspace({
 
   const largeurTimeline = `${Math.max(320, 5.2 * zoom)}px`;
   const afficheTimeline = vueActive === "liste" || vueActive === "gantt";
-  const afficheEdition = vueActive === "liste" || vueActive === "planning";
+  // Session terrain : le planning vient de la version de référence, il se modifie dans Sessions terrain.
+  const lectureSeule = vue.sourceTerrain;
+  const afficheEdition = !lectureSeule && (vueActive === "liste" || vueActive === "planning");
 
   return (
     <>
@@ -205,6 +207,13 @@ export function PlanningWorkspace({
           </Button>
         }
       />
+
+      {lectureSeule && (
+        <p role="note" className="mt-3 rounded-xl border border-[#B2DDFF] bg-[#EFF8FF] px-4 py-3 text-[13px] text-[#175CD3]">
+          Planning issu de la session terrain (version de référence) : salles, créneaux et surveillants retenus.
+          Les modifications se font dans <Link href="/operations/terrain" className="font-semibold underline">Sessions terrain</Link>.
+        </p>
+      )}
 
       <div className="flex gap-3">
         <div className="min-w-0 flex-1">
@@ -379,7 +388,7 @@ export function PlanningWorkspace({
                                     <Pencil className="w-4 h-4" aria-hidden />
                                   </button>
                                 )}
-                                <button
+                                {!lectureSeule && <button
                                   type="button"
                                   onClick={() => retirer(l)}
                                   disabled={pending}
@@ -387,7 +396,7 @@ export function PlanningWorkspace({
                                   className="w-9 h-9 flex items-center justify-center rounded-lg text-[#98A2B3] hover:text-[#F04438] hover:bg-rose-50 transition-colors disabled:opacity-40"
                                 >
                                   <Trash2 className="w-4 h-4" aria-hidden />
-                                </button>
+                                </button>}
                               </div>
                             </td>
                           </tr>
