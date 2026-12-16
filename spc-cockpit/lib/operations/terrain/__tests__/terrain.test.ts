@@ -10,6 +10,7 @@ import {
   smsConvocation, smsModification, compteRendu, creneauxDe, clauseIndicative, affectationsDuJour, affectationsDeSession,
 } from "..";
 import type { Epreuve, Personne, Presence, CreneauVolant } from "..";
+import { construireVueSession } from "../../planification-vue";
 
 const COORD = 99;
 const annuaire: Personne[] = [
@@ -313,5 +314,19 @@ describe("pont vers le Dashboard / Cockpit", () => {
     expect(a1.salle).toBe("A04, E31");
     expect(r.affectations.find((a) => a.surveillantId === 3)!.salle).toBe("A04"); // jour suivant inclus
     expect(r.personnes).toBe(4); // 1, 2, 3 + volant
+  });
+
+  it("utilise l'horaire réel du poste en cas de relais (pas de faux chevauchement)", () => {
+    const relais = [
+      ep(J, "08:30", "12:15", "A04", [{ rang: 1, surveillantId: 1, nature: "titulaire" }, { rang: 2, surveillantId: 5, nature: "titulaire", debut: "11:15", fin: "12:15" }]),
+      ep(J, "08:30", "11:15", "B23", [{ rang: 1, surveillantId: 5, nature: "titulaire" }]),
+    ];
+    const a5 = affectationsDuJour({ missionId: 23, jour: J, epreuves: relais, volant: [], presences: [] }).affectations.find((a) => a.surveillantId === 5)!;
+    expect(a5.matinCreneaux?.map((c) => [c.salle, c.debut, c.fin])).toEqual([["B23", "08:30", "11:15"], ["A04", "11:15", "12:15"]]);
+    const lignes = construireVueSession({
+      mission: { id: 23, reference: "R", client: "C", type: "Examen", nbSalles: 2, nbSurveillants: 2, montantHT: 0, statut: "Planifiée", dateMission: J },
+      missions: [], affectations: [a5], surveillants: [],
+    }).lignes;
+    expect(lignes[0].alertes.filter((x) => x.code === "chevauchement")).toEqual([]);
   });
 });

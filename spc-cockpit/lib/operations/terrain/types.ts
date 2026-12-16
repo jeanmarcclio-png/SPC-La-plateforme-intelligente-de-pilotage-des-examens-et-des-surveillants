@@ -35,6 +35,9 @@ export interface Poste {
   libelle?: string; // texte d'origine du tableau client
   nature: NaturePoste;
   modifie?: boolean;
+  /** Horaire réel du surveillant sur ce poste (relais, déplacement) ; sinon celui de l'épreuve. */
+  debut?: string;
+  fin?: string;
 }
 
 export interface Epreuve {

@@ -49,7 +49,7 @@ export function affectationsDuJour(input: {
       const a = acc(p.surveillantId);
       if (e.salle) a.salles.add(e.salle);
       const st = presenceDe.get(`${e.cle}#${p.rang}`)?.statut;
-      ranger(a, e.debut, e.fin, e.salle, st);
+      ranger(a, p.debut ?? e.debut, p.fin ?? e.fin, e.salle, st); // horaire réel du poste en cas de relais
       a.statuts.push(st);
     }
   }

@@ -100,6 +100,7 @@ async function chargerVersion(supabase: Awaited<ReturnType<typeof createClient>>
       .map((p) => ({
         rang: Number(p.rang) as 1 | 2, surveillantId: n(p.surveillant_id), libelle: s(p.libelle),
         nature: p.nature as NaturePoste, modifie: Boolean(p.modifie),
+        debut: s(p.debut), fin: s(p.fin),
       }))
       .sort((a, b) => a.rang - b.rang),
   }));
