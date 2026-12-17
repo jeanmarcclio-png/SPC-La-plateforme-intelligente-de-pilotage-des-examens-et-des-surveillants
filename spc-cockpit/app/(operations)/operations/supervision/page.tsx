@@ -85,7 +85,7 @@ const CSS = `
 .svl .room .who span{display:block;font-family:var(--mono);font-size:12.5px;color:var(--dim);margin-top:1px;}
 .svl .leg .lw::before{background:var(--dim2);} .svl .leg .lx::before{background:var(--alert);}
 .svl .room .tag{font-size:11px;color:var(--brand);font-weight:700;letter-spacing:.06em;margin-top:4px;}
-.svl .feed{max-height:330px;overflow:auto;}
+.svl .feed{max-height:640px;overflow:auto;}
 .svl .ev{display:flex;gap:11px;padding:10px 16px;border-bottom:1px solid var(--line2);font-size:14px;}
 .svl .ev:last-child{border-bottom:0;}
 .svl .ev .ts{font-family:var(--mono);color:var(--dim2);flex:none;font-size:12px;padding-top:2px;}
@@ -193,7 +193,6 @@ export default async function SupervisionPage() {
   const sallesCouvertes = roomList.filter((r) => r.status === "ok" || r.status === "wait").length;
   const sousEffectif = roomList.filter((r) => r.status === "warn");
   const absences = roomList.filter((r) => r.status === "abs");
-  const aPointer = roomList.filter((r) => r.status === "wait").length;
   const sansSalle = actifs.filter((a) => !estVolant(a) && !sallesDe(a, "matin").length && !sallesDe(a, "apm").length).length;
   const alertesN = sousEffectif.length + absences.length + (sansSalle > 0 ? 1 : 0);
 
@@ -204,14 +203,16 @@ export default async function SupervisionPage() {
   // Flux d'événements dérivé du réel (sans invention de faits).
   type Ev = { c: "a" | "w" | "o" | "i"; t: string; tx: React.ReactNode };
   const feed: Ev[] = [];
-  for (const r of absences.slice(0, 3)) feed.push({ c: "a", t: r.code, tx: <><b>{r.code}</b> — absence signalée ({r.occ.filter((o) => o.presence === "Absent").map((o) => o.nom).join(", ")}).</> });
-  for (const r of sousEffectif.slice(0, 3)) feed.push({ c: "a", t: r.code, tx: <><b>{r.code}</b> — sous-effectif ({r.surv}/{r.req} surveillants).</> });
+  // Toutes les salles de la demi-journée y figurent, une ligne chacune, les alertes en tête.
+  const occupants = (r: (typeof roomList)[number], filtre?: Presence) => r.occ.filter((o) => !filtre || o.presence === filtre).map((o) => o.nom).join(", ");
+  for (const r of absences) feed.push({ c: "a", t: r.code, tx: <><b>{r.code}</b> — absence signalée ({occupants(r, "Absent")}).</> });
+  for (const r of sousEffectif) feed.push({ c: "a", t: r.code, tx: <><b>{r.code}</b> — sous-effectif ({r.surv}/{r.req} surveillants).</> });
   if (sansSalle > 0) feed.push({ c: "w", t: "SALLE", tx: <>{sansSalle} surveillant(s) sans salle affectée.</> });
-  if (aPointer > 0) feed.push({ c: "w", t: "POINTAGE", tx: <>{aPointer} salle(s) {periode === "matin" ? "du matin" : "de l'après-midi"} en attente de pointage.</> });
-  for (const r of roomList.filter((x) => x.tt).slice(0, 2)) feed.push({ c: "w", t: r.code, tx: <><b>{r.code}</b> — tiers-temps activé.</> });
-  for (const r of roomList.filter((x) => x.pmr).slice(0, 1)) feed.push({ c: "o", t: r.code, tx: <><b>{r.code}</b> — aménagement PMR en place.</> });
   if (renforts > 0) feed.push({ c: "i", t: "IA", tx: <><em>IA</em> — {renforts} renfort(s) recommandé(s) pour atteindre 100 % de couverture.</> });
-  for (const r of roomList.filter((x) => x.status === "ok").slice(0, 3)) feed.push({ c: "o", t: r.code, tx: <><b>{r.code}</b> — présence confirmée ({r.surv} surv.).</> });
+  for (const r of roomList.filter((x) => x.status === "wait")) feed.push({ c: "w", t: r.code, tx: <><b>{r.code}</b> — en attente de pointage ({occupants(r)}).</> });
+  for (const r of roomList.filter((x) => x.status === "ok")) feed.push({ c: "o", t: r.code, tx: <><b>{r.code}</b> — présence confirmée ({occupants(r)}).</> });
+  for (const r of roomList.filter((x) => x.tt)) feed.push({ c: "w", t: r.code, tx: <><b>{r.code}</b> — tiers-temps activé.</> });
+  for (const r of roomList.filter((x) => x.pmr)) feed.push({ c: "o", t: r.code, tx: <><b>{r.code}</b> — aménagement PMR en place.</> });
 
   return (
     <div className="svl">
