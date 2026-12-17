@@ -67,8 +67,10 @@ export function calculerHeures(
   let postesAPourvoir = 0;
 
   for (const e of epreuves) {
-    const duree = dureeMin(e.debut, e.fin);
+    const dureeEpreuve = dureeMin(e.debut, e.fin);
     for (const p of e.postes) {
+      // Relais : l'horaire réel du poste prime sur celui de l'épreuve.
+      const duree = p.debut && p.fin ? dureeMin(p.debut, p.fin) : dureeEpreuve;
       if (p.nature === "a_pourvoir") postesAPourvoir++;
       const pr = presenceDe.get(`${e.cle}#${p.rang}`);
       if (pr) joursEmarges.add(e.jour);
