@@ -6,6 +6,8 @@ import { dateFR } from "@/lib/operations/format";
 import { sallesDe, buildCockpitView } from "@/lib/operations/cockpit";
 import { surchargerJourneeTerrain, chargerFrises } from "@/lib/operations/terrain/donnees";
 import { FriseVues } from "@/components/ops/FriseVues";
+import { HorlogeLive } from "@/components/ops/HorlogeLive";
+import { heureParis, periodeAffichee } from "@/lib/operations/horloge";
 import type { Affectation, Presence } from "@/lib/operations/types";
 
 /**
@@ -136,7 +138,7 @@ export default async function SupervisionPage() {
   // Heure de Paris (le serveur tourne en UTC).
   const now = new Date();
   const aujourdhui = now.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
-  const nowClock = now.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const nowClock = heureParis(now);
   const nowMin = (toMin(nowClock.slice(0, 5)) ?? 0);
   // Session terrain en cours : la journée réelle (planning validé + présences) fait foi.
   const { missions, affectations, jourLabel } = await surchargerJourneeTerrain(missionsBrutes, affectationsBrutes, aujourdhui);
@@ -161,9 +163,9 @@ export default async function SupervisionPage() {
   const sallesApm = new Set(actifs.flatMap((a) => sallesDe(a, "apm")));
   const sallesJour = new Set([...sallesMatin, ...sallesApm]);
 
-  // Plan « temps réel » : la demi-journée en cours (bascule à 12h30, début des épreuves de l'après-midi).
-  const periode: "matin" | "apm" = nowMin < 12 * 60 + 30 ? "matin" : "apm";
-  const periodeLabel = periode === "matin" ? "Matin" : "Après-midi";
+  // Plan « temps réel » : la demi-journée en cours (bascule à 12h30), ou l'autre s'il n'y a pas d'épreuve sur celle-ci.
+  const { periode, etat: periodeEtat } = periodeAffichee(nowMin, sallesMatin.size, sallesApm.size);
+  const periodeLabel = `${periode === "matin" ? "Matin" : "Après-midi"}${periodeEtat ? ` (${periodeEtat})` : ""}`;
   type Occupant = { nom: string; debut: string; fin: string; presence: Presence };
   const parSalle = new Map<string, Occupant[]>();
   for (const a of actifs) {
@@ -218,7 +220,7 @@ export default async function SupervisionPage() {
         <div className="wrap" style={{ display: "flex", alignItems: "center", gap: "20px 28px", width: "100%", minHeight: "60px", flexWrap: "wrap", paddingBottom: 0 }}>
           <span className="logo"><span className="m" />Survéo <span>Supervision live</span></span>
           <span className="sess">Session <b>{mission?.client ?? "—"}</b> · {jourLabel ?? (mission?.dateMission ? dateFR(mission.dateMission) : "—")} · <b>{sallesJour.size} salles</b> sur la journée</span>
-          <span className="rt"><span className="clock">{nowClock}</span><span className="live">En direct</span></span>
+          <span className="rt"><HorlogeLive initiale={nowClock} /><span className="live">En direct</span></span>
         </div>
       </div>
 
@@ -268,7 +270,7 @@ export default async function SupervisionPage() {
           {frises ? <FriseVues data={frises} /> : <><div className="th">Frise horaire — vue du jour</div><p style={{ fontSize: "15px", color: "var(--dim)", padding: "0 22px 14px" }}>Aucune épreuve sur la journée.</p></>}
         </div>
 
-        <p className="foot">Écran <b>Supervision live</b> · thème sombre dédié · données réelles de la session active ({mission?.reference ?? "—"}). Horloge et flux mis à jour au chargement.</p>
+        <p className="foot">Écran <b>Supervision live</b> · thème sombre dédié · données réelles de la session active ({mission?.reference ?? "—"}). Horloge en continu ; salles et flux actualisés chaque minute.</p>
       </div>
     </div>
   );
