@@ -118,6 +118,26 @@ describe("heures", () => {
     expect(de(COORD).effectueesMin).toBe(350 + 240);
     expect(b.prevuesHorsCoordinateurMin).toBe(225 + 0 + 105 + 225);
   });
+
+  it("compte l'horaire réel du poste en cas de relais (pas d'heures prévues en double)", () => {
+    const relais = [
+      ep(J, "08:30", "11:15", "B23", [{ rang: 1, surveillantId: 5, nature: "titulaire" }]),
+      ep(J, "08:30", "12:15", "A04", [
+        { rang: 1, surveillantId: 1, nature: "titulaire" },
+        { rang: 2, surveillantId: 5, nature: "titulaire", debut: "11:15", fin: "12:15" },
+      ]),
+    ];
+    const presences: Presence[] = [
+      { cleEpreuve: relais[0].cle, rang: 1, statut: "present" },
+      { cleEpreuve: relais[1].cle, rang: 1, statut: "present" },
+      { cleEpreuve: relais[1].cle, rang: 2, statut: "present" },
+    ];
+    const b = calculerHeures(relais, presences, [], COORD);
+    const d5 = b.parSurveillant.find((x) => x.surveillantId === 5)!;
+    expect(d5.prevuesMin).toBe(165 + 60);
+    expect(d5.effectueesMin).toBe(165 + 60);
+    expect(b.parSurveillant.find((x) => x.surveillantId === 1)!.prevuesMin).toBe(225);
+  });
 });
 
 describe("contrôles avant validation", () => {
