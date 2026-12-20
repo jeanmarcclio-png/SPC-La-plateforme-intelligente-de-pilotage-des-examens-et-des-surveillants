@@ -3,7 +3,7 @@
 
 import { cleEpreuve } from "./temps";
 import type { DossierTerrain } from "./donnees";
-import type { Epreuve, Personne, SessionTerrain, VersionPlanning } from "./types";
+import type { Epreuve, Personne, Presence, SessionTerrain, VersionPlanning } from "./types";
 
 const SESSION: SessionTerrain = {
   id: "demo",
@@ -61,6 +61,25 @@ export function demoSessions(): (SessionTerrain & { reference?: string })[] {
   return [{ ...SESSION, reference: "V1" }];
 }
 
+/**
+ * Présences fictives : quelques cas particuliers (remplacement, retard), puis
+ * « présent » pour tous les autres postes pourvus de la première semaine, déjà
+ * écoulée dans le scénario de démo. La seconde semaine reste à pointer.
+ */
+function presencesDemo(): Presence[] {
+  const particulieres: Presence[] = [
+    { cleEpreuve: V1[1].cle, rang: 1, statut: "remplace", remplaceParId: 906, dureeReelleMin: 120, observation: "Absente (transport) – remplacée à 9h15, volant de 8h30 à 9h15" },
+    { cleEpreuve: V1[2].cle, rang: 1, statut: "retard", observation: "Arrivé à 8h45" },
+  ];
+  const dejaSaisies = new Set(particulieres.map((p) => `${p.cleEpreuve}#${p.rang}`));
+  const presents: Presence[] = V1.filter((e) => e.jour <= J2).flatMap((e) =>
+    e.postes
+      .filter((p) => p.surveillantId != null && p.nature !== "renfort" && !dejaSaisies.has(`${e.cle}#${p.rang}`))
+      .map((p) => ({ cleEpreuve: e.cle, rang: p.rang, statut: "present" as const })),
+  );
+  return [...particulieres, ...presents];
+}
+
 export function demoDossier(versionId?: string): DossierTerrain {
   const courante = versionId === "demo-v1" ? VERSION_1 : VERSION_2;
   const volant = [
@@ -78,13 +97,7 @@ export function demoDossier(versionId?: string): DossierTerrain {
     base: courante.id === "demo-v2" ? VERSION_1 : undefined,
     volant,
     volantReference: volant,
-    presences: [
-      { cleEpreuve: V1[0].cle, rang: 1, statut: "present" },
-      { cleEpreuve: V1[0].cle, rang: 2, statut: "present" },
-      { cleEpreuve: V1[1].cle, rang: 1, statut: "remplace", remplaceParId: 906, dureeReelleMin: 120, observation: "Absente (transport) – remplacée à 9h15, volant de 8h30 à 9h15" },
-      { cleEpreuve: V1[2].cle, rang: 1, statut: "retard", observation: "Arrivé à 8h45" },
-      { cleEpreuve: V1[7].cle, rang: 1, statut: "present" },
-    ],
+    presences: presencesDemo(),
     equipe: [
       { surveillantId: 905, nouveau: true, covoiturage: "Covoit. 1", indisponibilites: ["2026-12-16"] },
       { surveillantId: 906, nouveau: true, covoiturage: "Covoit. 1", indisponibilites: [] },
