@@ -50,6 +50,8 @@ export interface Epreuve {
   etudiants?: string;
   nbSurveillants?: number;
   infos?: string;
+  /** Note SPC, jamais exportée au client (absence, remplacement, relais…). */
+  noteInterne?: string;
   postes: Poste[];
 }
 

@@ -5,7 +5,7 @@ import {
   trouverPersonne, lireLibelle, prenom,
   calculerHeures, posteCompte,
   controlerVersion,
-  diffVersions, cellulesModifiees, postesPourvusModifies, codeSuivant,
+  diffVersions, cellulesModifiees, postesPourvusModifies, codeSuivant, clonerEpreuves,
   lirePlanningClient, resoudreNoms, lireDate,
   smsConvocation, smsModification, compteRendu, creneauxDe, clauseIndicative, affectationsDuJour, affectationsDeSession,
 } from "..";
@@ -209,6 +209,19 @@ describe("versions", () => {
     expect(codeSuivant("V17_V3")).toBe("V17_V4");
     expect(codeSuivant("V16_V1 PROVISOIRE")).toBe("V16_V2");
     expect(codeSuivant("V4", ["V5"])).toBe("V6");
+  });
+  it("ignore un changement de note interne SPC (jamais montrée au client, jamais surlignée)", () => {
+    const avecNote = [{ ...base[0], noteInterne: "Relais à 10h15" }, base[1]];
+    const sansChangementVisible = [{ ...base[0], noteInterne: "Autre note interne" }, base[1]];
+    const d = diffVersions(avecNote, sansChangementVisible, nomDe);
+    expect(d).toHaveLength(0);
+    expect(postesPourvusModifies(avecNote, sansChangementVisible, nomDe)).toHaveLength(0);
+  });
+  it("conserve la note interne d'une épreuve lors du clonage (nouvelle version provisoire)", () => {
+    const avecNote = [{ ...base[0], noteInterne: "Relais à 10h15 – heures comptées sur A04" }];
+    const clone = clonerEpreuves(avecNote);
+    expect(clone[0].noteInterne).toBe("Relais à 10h15 – heures comptées sur A04");
+    expect(clone[0].postes.every((p) => p.modifie === false)).toBe(true);
   });
 });
 

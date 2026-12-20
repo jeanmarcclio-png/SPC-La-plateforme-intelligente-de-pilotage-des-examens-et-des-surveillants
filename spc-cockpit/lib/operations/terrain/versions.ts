@@ -5,6 +5,11 @@ import { dateCourte, heureFR } from "./temps";
 import type { AlerteTerrain } from "./regles";
 import type { Epreuve, Poste } from "./types";
 
+// `noteInterne` est volontairement absente de ce type et de `valeurs()` ci-dessous :
+// c'est une note SPC, jamais montrée au client, donc un changement de note interne
+// ne doit ni surligner la cellule en jaune (cellulesModifiees) ni compter comme un
+// changement de poste pourvu (postesPourvusModifies, qui ne regarde que fin/debut/
+// surveillantId et ignore déjà infos pour la même raison).
 export type ChampEpreuve = "fin" | "formation" | "etudiants" | "nbSurveillants" | "infos" | "poste1" | "poste2";
 
 export interface Changement {
@@ -124,7 +129,7 @@ export function codeSuivant(code: string, existants: string[] = []): string {
   return candidat;
 }
 
-/** Copie profonde d'épreuves (base d'une nouvelle version provisoire). */
+/** Copie profonde d'épreuves (base d'une nouvelle version provisoire). `noteInterne` suit l'épreuve (spread). */
 export function clonerEpreuves(epreuves: Epreuve[]): Epreuve[] {
   return epreuves.map((e) => ({ ...e, postes: e.postes.map((p) => ({ ...p, modifie: false })) }));
 }

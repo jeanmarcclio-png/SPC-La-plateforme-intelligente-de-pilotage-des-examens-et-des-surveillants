@@ -95,7 +95,7 @@ async function chargerVersion(supabase: Awaited<ReturnType<typeof createClient>>
   const epreuves: Epreuve[] = (data ?? []).map((e: Row) => ({
     cle: String(e.cle), jour: String(e.jour), debut: String(e.debut), fin: String(e.fin),
     formation: s(e.formation), salle: s(e.salle), etudiants: s(e.etudiants),
-    nbSurveillants: n(e.nb_surveillants), infos: s(e.infos),
+    nbSurveillants: n(e.nb_surveillants), infos: s(e.infos), noteInterne: s(e.note_interne),
     postes: ((e.terrain_postes as Row[] | null) ?? [])
       .map((p) => ({
         rang: Number(p.rang) as 1 | 2, surveillantId: n(p.surveillant_id), libelle: s(p.libelle),
