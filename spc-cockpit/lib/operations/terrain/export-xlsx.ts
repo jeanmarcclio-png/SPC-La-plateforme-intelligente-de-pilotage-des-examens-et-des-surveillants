@@ -4,15 +4,22 @@
 // est faite par la route API qui les appelle.
 //
 // Règle du module : aucun calcul de durée « maison ». Toutes les durées viennent
-// de temps.ts (dureeMin, formatDuree, heureFR, dateCourte, lundiDe, jourSemaine)
-// et heures.ts (calculerHeures) ; ce fichier ne fait jamais fin − début lui-même.
+// de temps.ts (dureeMin, formatDuree, heureFR, dateCourte, lundiDe, jourSemaine,
+// dateLongue) et heures.ts (calculerHeures) ; ce fichier ne fait jamais fin − début
+// lui-même. Les seules dates « calculées » ici sont des mises en forme d'affichage
+// (jj/mm/aaaa, libellé de jour), jamais des durées.
+//
+// Mise en page (charte SPC) : chaque feuille porte un bandeau de titre (lignes 1-4,
+// + ligne 5 vide ou bloc d'indicateurs sur les feuilles de synthèse), puis le
+// tableau. Voir LIGNE_ENTETE_STANDARD / LIGNE_ENTETE_SYNTHESE ci-dessous pour la
+// ligne exacte de l'en-tête de tableau selon le type de feuille.
 
 import ExcelJS from "exceljs";
-import { dureeMin, formatDuree, heureFR, dateCourte, lundiDe, jourSemaine } from "./temps";
+import { dureeMin, formatDuree, heureFR, dateCourte, dateLongue, lundiDe, jourSemaine } from "./temps";
 import { textePoste } from "./versions";
 import { calculerHeures } from "./heures";
 import type { DossierTerrain } from "./donnees";
-import type { Poste, Presence, StatutPresence } from "./types";
+import type { Poste, Presence, StatutPresence, VersionPlanning } from "./types";
 
 // ─── Petits formatages locaux (texte uniquement, aucun calcul de durée) ──────
 
@@ -37,6 +44,36 @@ function dateExcel(iso: string): Date {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
+/** « 2026-12-09 » → « Lundi 9 décembre 2026 » : libellé du bandeau séparateur de jour. */
+function libelleJour(iso: string): string {
+  return `${capitaliser(dateLongue(iso))} ${iso.slice(0, 4)}`;
+}
+
+/** « 2026-12-14 », « 2026-12-22 » → « 14/12 – 22/12/2026 » (affichage uniquement, pas une durée). */
+function periodeAvecAnnee(dateDebut: string, dateFin: string): string {
+  const anneeDebut = dateDebut.slice(0, 4);
+  const anneeFin = dateFin.slice(0, 4);
+  if (anneeDebut === anneeFin) return `${ddmm(dateDebut)} – ${ddmm(dateFin)}/${anneeFin}`;
+  return `${ddmm(dateDebut)}/${anneeDebut} – ${ddmm(dateFin)}/${anneeFin}`;
+}
+
+/** Date ISO (avec heure) → « jj/mm/aaaa » (affichage, pas une durée). */
+function dateFR(isoDatetime: string): string {
+  const d = new Date(isoDatetime);
+  return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
+}
+
+/** Date (objet) → « jj/mm/aaaa » locale, pour le pied de page « généré le ». */
+function dateFRLocale(d: Date): string {
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+}
+
+/** « V1 (validée le 10/12/2026) » si validée et datée, sinon simplement « V1 ». */
+function labelVersion(v: VersionPlanning): string {
+  if (v.statut === "validee" && v.valideeLe) return `${v.code} (validée le ${dateFR(v.valideeLe)})`;
+  return v.code;
+}
+
 const MOIS_FICHIER = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"];
 
 /** « 2026-12-07 », « 2026-12-18 » → « 07 au 18 decembre 2026 » (pour le nom de fichier). */
@@ -48,11 +85,6 @@ function periodeFichier(dateDebut: string, dateFin: string): string {
   if (yd === yf && md === mf) return `${jd} au ${jf} ${moisFin} ${yf}`;
   if (yd === yf) return `${jd} ${moisDebut} au ${jf} ${moisFin} ${yf}`;
   return `${jd} ${moisDebut} ${yd} au ${jf} ${moisFin} ${yf}`;
-}
-
-/** « 2026-12-14 », « 2026-12-18 » → « 14/12 – 18/12 » (lisible, en-tête/pied de page). */
-function periodeLisible(dateDebut: string, dateFin: string): string {
-  return `${ddmm(dateDebut)} – ${ddmm(dateFin)}`;
 }
 
 /** Regroupe des éléments par semaine (clé = lundi ISO), triés chronologiquement. */
@@ -72,19 +104,38 @@ function nomDeDossier(dossier: Pick<DossierTerrain, "personnes">): (id: number) 
 }
 
 // ─── Valeurs de cellule typées (texte, nombre, date, durée, pourcentage) ─────
+//
+// `accent` (duree/pct) et `texteStyle` portent les seules couleurs « métier »
+// (dépassement, succès, alerte) prévues par la charte SPC — jamais codées en
+// dur ailleurs dans le fichier, toujours via ces types + formaterCellule().
+
+type Accent = "orange" | "anthracite" | "turquoise";
 
 type ValeurCellule =
   | { kind: "texte"; v: string }
   | { kind: "nombre"; v: number }
   | { kind: "date"; v: Date }
-  | { kind: "duree"; minutes: number; signe?: boolean }
-  | { kind: "pct"; v: number };
+  | { kind: "duree"; minutes: number; signe?: boolean; accent?: Accent }
+  | { kind: "pct"; v: number; accent?: Accent }
+  | { kind: "texteStyle"; v: string; fond?: string; couleurTexte?: string; italique?: boolean; gras?: boolean; centre?: boolean };
 
 function texte(v: string): ValeurCellule {
   return { kind: "texte", v };
 }
 function duree(minutes: number, signe = false): ValeurCellule {
   return { kind: "duree", minutes, signe };
+}
+/** Écart (effectué − prévu) : orange gras si dépassement, anthracite sinon. */
+function ecartDuree(minutes: number): ValeurCellule {
+  return { kind: "duree", minutes, signe: true, accent: minutes > 0 ? "orange" : "anthracite" };
+}
+/** Pourcentage de réalisation : turquoise gras à 100 % ou plus. */
+function pourcentage(v: number): ValeurCellule {
+  return { kind: "pct", v, accent: v >= 1 ? "turquoise" : undefined };
+}
+/** Texte à mettre en évidence (« À POURVOIR » orange gras, pastilles de statut…). */
+function celluleStyle(v: string, style: Omit<Extract<ValeurCellule, { kind: "texteStyle" }>, "kind" | "v">): ValeurCellule {
+  return { kind: "texteStyle", v, ...style };
 }
 
 function texteAffiche(c: ValeurCellule): string {
@@ -94,6 +145,7 @@ function texteAffiche(c: ValeurCellule): string {
     case "date": return "00/00/0000"; // affichée en jj/mm/aaaa : largeur fixe de 10 caractères
     case "duree": return formatDuree(c.minutes);
     case "pct": return `${Math.round(c.v * 100)}%`;
+    case "texteStyle": return c.v;
   }
 }
 
@@ -104,8 +156,11 @@ function valeurBrute(c: ValeurCellule): ExcelJS.CellValue {
     case "date": return c.v;
     case "duree": return c.minutes / 1440;
     case "pct": return c.v;
+    case "texteStyle": return c.v;
   }
 }
+
+const ARGB_ACCENT: Record<Accent, string> = { orange: "FFFF6B35", anthracite: "FF2D3748", turquoise: "FF38B2AC" };
 
 function formaterCellule(cell: ExcelJS.Cell, c: ValeurCellule) {
   switch (c.kind) {
@@ -116,26 +171,81 @@ function formaterCellule(cell: ExcelJS.Cell, c: ValeurCellule) {
     case "duree":
       cell.numFmt = c.signe ? '[h]"h"mm;-[h]"h"mm' : '[h]"h"mm';
       cell.alignment = { horizontal: "right", vertical: "middle" };
+      if (c.accent) cell.font = { bold: c.accent !== "anthracite", color: { argb: ARGB_ACCENT[c.accent] } };
       break;
     case "pct":
       cell.numFmt = "0%";
       cell.alignment = { horizontal: "right", vertical: "middle" };
+      if (c.accent) cell.font = { bold: true, color: { argb: ARGB_ACCENT[c.accent] } };
       break;
     case "nombre":
       cell.alignment = { horizontal: "center", vertical: "middle" };
       break;
     case "texte":
-      cell.alignment = { vertical: "middle" };
+      cell.alignment = { vertical: "middle", indent: 1 };
+      break;
+    case "texteStyle":
+      cell.alignment = c.centre ? { horizontal: "center", vertical: "middle" } : { vertical: "middle", indent: 1 };
+      if (c.fond) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.fond } };
+      cell.font = { italic: c.italique, bold: c.gras, color: c.couleurTexte ? { argb: c.couleurTexte } : undefined };
       break;
   }
 }
 
-// ─── Mise en forme commune (police, en-tête, volets figés, impression…) ──────
+// ─── « À POURVOIR » et pastilles de présence : styles partagés entre feuilles ─
+
+/** « À POURVOIR » en orange gras (planning et feuille de présence) ; sinon texte simple. */
+function celluleNomPoste(libelle: string): ValeurCellule {
+  if (libelle === "À POURVOIR") return celluleStyle(libelle, { couleurTexte: ARGB_ACCENT.orange, gras: true });
+  return texte(libelle);
+}
+
+const STATUT_LABEL: Record<StatutPresence, string> = { present: "Présent", retard: "Retard", absent: "Absent", remplace: "Remplacé" };
+const STATUT_STYLE: Record<StatutPresence, { fond: string; texte: string }> = {
+  present: { fond: "FFE6F6F4", texte: "FF1F7A6F" },
+  retard: { fond: "FFFFF1E8", texte: "FFC2410C" },
+  absent: { fond: "FFFDECEC", texte: "FFB42318" },
+  remplace: { fond: "FFEAF1FF", texte: "FF1E4FB5" },
+};
+const GRIS_A_POINTER = "FF718096";
+
+/** Pastille de présence (fond + texte colorés) ou « À pointer »/« Non émargé » en gris italique. */
+function celluleLibellePresence(p: Poste | undefined, pr: Presence | undefined): ValeurCellule {
+  if (!p?.surveillantId) return texte("");
+  if (p.nature === "renfort") return celluleStyle("Non émargé (renfort)", { couleurTexte: GRIS_A_POINTER, italique: true, centre: true });
+  if (!pr) return celluleStyle("À pointer", { couleurTexte: GRIS_A_POINTER, italique: true, centre: true });
+  const style = STATUT_STYLE[pr.statut];
+  return celluleStyle(STATUT_LABEL[pr.statut], { fond: style.fond, couleurTexte: style.texte, centre: true });
+}
+
+// ─── Mise en forme commune (police, bandeau, tableau, impression…) ───────────
 
 const POLICE = { name: "Calibri", size: 12 } as const;
 const ENTETE_POLICE = { name: "Calibri", size: 12, bold: true, color: { argb: "FFFFFFFF" } } as const;
 const ENTETE_FOND: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1A2E4A" } };
 const ALTERNEE_FOND: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4F6F9" } };
+const BORDURE_LEGERE: Partial<ExcelJS.Border> = { style: "thin", color: { argb: "FFD9DEE5" } };
+
+const NAVY = "FF1A2E4A";
+const BLEU_ELECTRIQUE = "FF3A86FF";
+const ANTHRACITE = "FF2D3748";
+const FOND_BANNIERE_JOUR = "FFE8F0FE";
+const STYLE_LIGNE_VOLANT = { fond: "FFFAFBFC", couleurTexte: "FF4A5568", italique: true };
+const FOND_TOTAL = "FFDCE3EE";
+
+/**
+ * Ligne de l'en-tête de tableau (1-based) : fixe sur toutes les feuilles « liste »
+ * (planning, feuilles hebdomadaires de présence) — bandeau de titre (lignes 1-4)
+ * + une ligne vide (ligne 5, hauteur réduite) avant l'en-tête (ligne 6).
+ */
+export const LIGNE_ENTETE_STANDARD = 6;
+/**
+ * Ligne de l'en-tête de tableau sur les feuilles de synthèse (« Heures par
+ * surveillant », « Heures effectuées ») : le bloc de 4 indicateurs occupe les
+ * lignes 5-6 à la place de la ligne vide, puis une ligne d'espacement (7) avant
+ * l'en-tête (ligne 8).
+ */
+export const LIGNE_ENTETE_SYNTHESE = 8;
 
 function colonneLettre(n: number): string {
   let s = "";
@@ -150,7 +260,7 @@ function colonneLettre(n: number): string {
 
 /** Hauteur d'une ligne de texte en Calibri 12 (points), marge comprise. */
 const HAUTEUR_LIGNE_TEXTE = 16.5;
-const HAUTEUR_MIN = 20;
+const HAUTEUR_MIN = 22;
 
 /**
  * Hauteur de ligne (en points) pour qu'un texte enveloppé ne soit jamais tronqué.
@@ -166,125 +276,126 @@ function hauteurTexte(txt: string, largeurColonne: number, gras = false): number
 
 function largeurColonne(textes: string[]): number {
   const max = textes.reduce((m, t) => Math.max(m, (t ?? "").length), 0);
-  return Math.min(60, Math.max(8, max + 2));
+  return Math.min(60, Math.max(8, max + 3));
 }
 
-/**
- * Écrit un tableau (en-têtes + lignes typées) sur une feuille et applique la mise
- * en forme SPC : police Calibri 12, en-tête bleu nuit, volets figés sur la ligne
- * d'en-tête (A2), largeurs auto, retour à la ligne des colonnes longues, filtre
- * automatique, lignes alternées, ligne(s) TOTAL en gras, mise en page A4 paysage.
- */
-function ecrireTableau(
-  ws: ExcelJS.Worksheet,
-  entetes: string[],
-  lignes: ValeurCellule[][],
-  options: { colonnesLongues?: number[]; lignesTotal?: number[] } = {},
-) {
-  const { colonnesLongues = [], lignesTotal = [] } = options;
+// ─── Bandeau de titre (lignes 1-4) + bloc d'indicateurs optionnel ────────────
 
-  ws.addRow(entetes);
-  for (const ligne of lignes) {
-    const row = ws.addRow(ligne.map(valeurBrute));
-    ligne.forEach((c, i) => formaterCellule(row.getCell(i + 1), c));
+interface InfosBandeau {
+  titre: string;
+  sousTitre?: string;
+  client?: string;
+  site?: string;
+  periode?: string;
+  version?: string;
+}
+
+/** Écrit les lignes 1 à 4 (marque, titre, méta, filet d'accent) ; laisse la ligne 5 vide (hauteur 8). */
+function ecrireBandeauTitre(ws: ExcelJS.Worksheet, nbColonnes: number, infos: InfosBandeau) {
+  const ligneMarque = ws.getRow(1);
+  ligneMarque.getCell(1).value = "SPC – Services Pédagogie Conseils";
+  ligneMarque.getCell(1).font = { name: "Calibri", size: 10, bold: true, color: { argb: BLEU_ELECTRIQUE } };
+  ws.mergeCells(1, 1, 1, nbColonnes);
+  ligneMarque.height = 15;
+
+  const titreComplet = infos.sousTitre ? `${infos.titre} – ${infos.sousTitre}` : infos.titre;
+  const ligneTitre = ws.getRow(2);
+  ligneTitre.getCell(1).value = titreComplet;
+  ligneTitre.getCell(1).font = { name: "Calibri", size: 18, bold: true, color: { argb: NAVY } };
+  ligneTitre.getCell(1).alignment = { vertical: "middle" };
+  ws.mergeCells(2, 1, 2, nbColonnes);
+  ligneTitre.height = 26;
+
+  const meta = [
+    infos.client ? `Client : ${infos.client}` : null,
+    infos.site ? `Site : ${infos.site}` : null,
+    infos.periode ? `Période : ${infos.periode}` : null,
+    infos.version ? `Version ${infos.version}` : null,
+  ].filter((v): v is string => Boolean(v)).join(" · ");
+  const ligneMeta = ws.getRow(3);
+  ligneMeta.getCell(1).value = meta;
+  ligneMeta.getCell(1).font = { name: "Calibri", size: 11, color: { argb: ANTHRACITE } };
+  ws.mergeCells(3, 1, 3, nbColonnes);
+  ligneMeta.height = 16;
+
+  const ligneAccent = ws.getRow(4);
+  for (let c = 1; c <= nbColonnes; c++) {
+    ligneAccent.getCell(c).border = { bottom: { style: "medium", color: { argb: BLEU_ELECTRIQUE } } };
   }
+  ligneAccent.height = 6;
 
-  // Largeurs de colonnes d'après le contenu le plus long (en-tête compris).
-  const textesParColonne: string[][] = entetes.map((h) => [h]);
-  for (const ligne of lignes) ligne.forEach((c, i) => textesParColonne[i]?.push(texteAffiche(c)));
-  entetes.forEach((_, i) => {
-    ws.getColumn(i + 1).width = largeurColonne(textesParColonne[i]!);
-  });
-
-  // Police par défaut sur toutes les cellules déjà écrites.
-  ws.eachRow({ includeEmpty: false }, (row) => {
-    row.eachCell({ includeEmpty: false }, (cell) => {
-      cell.font = { ...POLICE, ...cell.font };
-    });
-  });
-
-  // En-tête : fond bleu nuit, texte blanc gras, retour à la ligne, hauteur adaptée.
-  const entete = ws.getRow(1);
-  entete.eachCell({ includeEmpty: false }, (cell) => {
-    cell.font = ENTETE_POLICE;
-    cell.fill = ENTETE_FOND;
-    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
-  });
-  entete.height = entetes.reduce(
-    (h, titre, i) => Math.max(h, hauteurTexte(titre, ws.getColumn(i + 1).width ?? 10, true)),
-    HAUTEUR_MIN,
-  );
-
-  // Lignes alternées, retour à la ligne des colonnes longues, ligne(s) TOTAL en gras.
-  for (let i = 0; i < lignes.length; i++) {
-    const numeroLigne = i + 2;
-    const row = ws.getRow(numeroLigne);
-    const estTotal = lignesTotal.includes(i);
-    const estAlternee = numeroLigne % 2 === 0;
-    let hauteur = HAUTEUR_MIN;
-    row.eachCell({ includeEmpty: false }, (cell, col) => {
-      if (estTotal) cell.font = { ...POLICE, bold: true };
-      else if (estAlternee) cell.fill = ALTERNEE_FOND;
-      if (colonnesLongues.includes(col)) {
-        cell.alignment = { ...cell.alignment, wrapText: true, vertical: "middle" };
-        hauteur = Math.max(hauteur, hauteurTexte(String(cell.value ?? ""), ws.getColumn(col).width ?? 20));
-      }
-    });
-    row.height = hauteur;
-  }
-
-  // Volets figés sur la ligne d'en-tête uniquement (jamais ailleurs que A2).
-  ws.views = [{ state: "frozen", ySplit: 1, topLeftCell: "A2", activeCell: "A2" }];
-  // Filtre automatique sur l'en-tête.
-  ws.autoFilter = `A1:${colonneLettre(entetes.length)}1`;
-  // Mise en page A4 paysage, ajustée en largeur, ligne d'en-tête répétée à l'impression.
-  ws.pageSetup = {
-    orientation: "landscape",
-    paperSize: 9, // A4
-    fitToPage: true,
-    fitToWidth: 1,
-    fitToHeight: 0,
-    printTitlesRow: "1:1",
-    margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
-  } as Partial<ExcelJS.PageSetup>;
+  ws.getRow(5).height = 8;
 }
 
-// ─── Métadonnées du classeur (client, site, période, code de version) ───────
-
-function appliquerMetadonnees(wb: ExcelJS.Workbook, dossier: DossierTerrain, typeLabel: string) {
-  const { session, reference } = dossier;
-  const periode = periodeLisible(session.dateDebut, session.dateFin);
-  const maintenant = new Date();
-  wb.creator = "SPC";
-  wb.lastModifiedBy = "SPC";
-  wb.company = "SPC";
-  wb.title = `${session.client} – ${typeLabel}`;
-  wb.subject = typeLabel;
-  wb.description = [session.client, session.site, periode, reference?.code].filter(Boolean).join(" · ");
-  wb.created = maintenant;
-  wb.modified = maintenant;
+interface Carte {
+  libelle: string;
+  valeur: ValeurCellule;
+  accent?: Extract<Accent, "orange" | "turquoise">;
 }
 
-function appliquerEnTetePied(ws: ExcelJS.Worksheet, dossier: DossierTerrain, typeLabel: string) {
-  const { session, reference } = dossier;
-  const periode = periodeLisible(session.dateDebut, session.dateFin);
-  const droite = [periode, reference?.code].filter(Boolean).join(" · ");
-  ws.headerFooter.oddHeader = `&L&B${session.client}${session.site ? " – " + session.site : ""}&R${droite}`;
-  ws.headerFooter.oddFooter = `&L${typeLabel}&C&P / &N`;
+/** Bloc de 4 cartes indicateurs (lignes ligneDebut et ligneDebut+1), réparties sur toute la largeur du tableau. */
+function ecrireCartesIndicateurs(ws: ExcelJS.Worksheet, ligneDebut: number, nbColonnes: number, cartes: Carte[]) {
+  const parCarte = Math.max(1, Math.floor(nbColonnes / cartes.length));
+  let debut = 1;
+  cartes.forEach((carte, i) => {
+    const estDerniere = i === cartes.length - 1;
+    const fin = estDerniere ? nbColonnes : Math.min(nbColonnes, debut + parCarte - 1);
+    ws.mergeCells(ligneDebut, debut, ligneDebut + 1, fin);
+    const cell = ws.getRow(ligneDebut).getCell(debut);
+    const couleurValeur = carte.accent ? ARGB_ACCENT[carte.accent] : NAVY;
+    cell.value = {
+      richText: [
+        { font: { name: "Calibri", size: 10, color: { argb: GRIS_A_POINTER } }, text: `${carte.libelle}\n` },
+        { font: { name: "Calibri", size: 16, bold: true, color: { argb: couleurValeur } }, text: texteAffiche(carte.valeur) },
+      ],
+    } as ExcelJS.CellValue;
+    cell.alignment = { vertical: "middle", horizontal: "left", wrapText: true, indent: 1 };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4F6F9" } };
+    cell.border = {
+      top: BORDURE_LEGERE, bottom: BORDURE_LEGERE, left: BORDURE_LEGERE, right: BORDURE_LEGERE,
+    };
+    debut = fin + 1;
+  });
+  ws.getRow(ligneDebut).height = 24;
+  ws.getRow(ligneDebut + 1).height = 24;
 }
 
-// ─── 1. Planning client ───────────────────────────────────────────────────────
+/** Bandeau standard (planning, feuilles hebdomadaires de présence) : en-tête de tableau en ligne 6. */
+function ecrireBandeauStandard(ws: ExcelJS.Worksheet, nbColonnes: number, infos: InfosBandeau): number {
+  ecrireBandeauTitre(ws, nbColonnes, infos);
+  return LIGNE_ENTETE_STANDARD;
+}
 
-const ENTETES_PLANNING = [
-  "Jour", "Date", "Début", "Fin", "Formation", "Salle", "Nb étudiants", "Nb surveillants",
-  "Surveillant 1", "Surveillant 2", "Informations complémentaires",
-];
+/** Bandeau de synthèse (heures) : bloc d'indicateurs en lignes 5-6, en-tête de tableau en ligne 8. */
+function ecrireBandeauSynthese(ws: ExcelJS.Worksheet, nbColonnes: number, infos: InfosBandeau, cartes: Carte[]): number {
+  ecrireBandeauTitre(ws, nbColonnes, infos);
+  ecrireCartesIndicateurs(ws, 5, nbColonnes, cartes);
+  ws.getRow(7).height = 8;
+  return LIGNE_ENTETE_SYNTHESE;
+}
+
+// ─── Lignes de tableau : données ou bandeau séparateur de jour ───────────────
+
+interface StyleLigne {
+  fond?: string;
+  couleurTexte?: string;
+  italique?: boolean;
+}
+
+type LigneTableau =
+  | { kind: "donnee"; cellules: ValeurCellule[]; style?: StyleLigne }
+  | { kind: "banniere"; texte: string };
+
+function ligneDonnee(cellules: ValeurCellule[], style?: StyleLigne): LigneTableau {
+  return { kind: "donnee", cellules, style };
+}
 
 interface LigneDatee {
   jour: string;
   debut: string;
   salle: string;
   cellules: ValeurCellule[];
+  volant?: boolean;
 }
 
 function triDateeDebutSalle(a: LigneDatee, b: LigneDatee): number {
@@ -293,14 +404,221 @@ function triDateeDebutSalle(a: LigneDatee, b: LigneDatee): number {
   return a.salle.localeCompare(b.salle, "fr");
 }
 
+/** Insère un bandeau séparateur avant chaque changement de jour (tri déjà effectué). */
+function avecBannieresDeJour(tri: LigneDatee[]): LigneTableau[] {
+  const sortie: LigneTableau[] = [];
+  let jourCourant = "";
+  for (const item of tri) {
+    if (item.jour !== jourCourant) {
+      jourCourant = item.jour;
+      sortie.push({ kind: "banniere", texte: libelleJour(item.jour) });
+    }
+    sortie.push(ligneDonnee(item.cellules, item.volant ? STYLE_LIGNE_VOLANT : undefined));
+  }
+  return sortie;
+}
+
+/**
+ * Écrit un tableau (en-têtes + lignes typées, avec bandeaux séparateurs de jour
+ * éventuels) sur une feuille et applique la mise en forme SPC : police Calibri 12,
+ * en-tête bleu nuit, volets figés sur la ligne d'en-tête, largeurs auto, retour à
+ * la ligne des colonnes longues, filtre automatique, lignes alternées, lignes
+ * TOTAL en évidence, quadrillage masqué, mise en page A4 paysage.
+ */
+function ecrireTableau(
+  ws: ExcelJS.Worksheet,
+  entetes: string[],
+  lignes: LigneTableau[],
+  options: {
+    colonnesLongues?: number[];
+    /** Colonnes courtes (jour, horaires, salle, effectifs) centrées dans les lignes de données. */
+    colonnesCentrees?: number[];
+    lignesTotal?: number[];
+    ligneTotalSession?: number;
+    ligneEntete?: number;
+  } = {},
+) {
+  const { colonnesLongues = [], colonnesCentrees = [], lignesTotal = [], ligneTotalSession, ligneEntete = 1 } = options;
+  const nbCols = entetes.length;
+
+  const headerRow = ws.getRow(ligneEntete);
+  headerRow.values = entetes;
+
+  const texteParColonne: string[][] = entetes.map((h) => [h]);
+  for (let i = 0; i < lignes.length; i++) {
+    const ligne = lignes[i]!;
+    const row = ws.getRow(ligneEntete + 1 + i);
+    if (ligne.kind === "banniere") {
+      row.getCell(1).value = ligne.texte;
+      continue;
+    }
+    row.values = ligne.cellules.map(valeurBrute);
+    ligne.cellules.forEach((c, j) => formaterCellule(row.getCell(j + 1), c));
+    for (const col of colonnesCentrees) {
+      const cell = row.getCell(col);
+      const k = ligne.cellules[col - 1]?.kind;
+      if (k === "texte" || k === "texteStyle") cell.alignment = { horizontal: "center", vertical: "middle" };
+    }
+    ligne.cellules.forEach((c, j) => texteParColonne[j]?.push(texteAffiche(c)));
+  }
+
+  // Largeurs de colonnes d'après le contenu le plus long (en-tête compris).
+  entetes.forEach((_, i) => {
+    ws.getColumn(i + 1).width = largeurColonne(texteParColonne[i]!);
+  });
+
+  // Police par défaut sur toutes les cellules déjà écrites (hors bandeau, géré ci-dessous).
+  for (let i = ligneEntete; i <= ligneEntete + lignes.length; i++) {
+    ws.getRow(i).eachCell({ includeEmpty: false }, (cell) => {
+      cell.font = { ...POLICE, ...cell.font };
+    });
+  }
+
+  // Bandeaux séparateurs de jour : fusionnés sur toute la largeur, fond clair, texte bleu nuit gras.
+  for (let i = 0; i < lignes.length; i++) {
+    const ligne = lignes[i]!;
+    if (ligne.kind !== "banniere") continue;
+    const numeroLigne = ligneEntete + 1 + i;
+    ws.mergeCells(numeroLigne, 1, numeroLigne, nbCols);
+    const cell = ws.getRow(numeroLigne).getCell(1);
+    cell.font = { ...POLICE, bold: true, color: { argb: NAVY } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: FOND_BANNIERE_JOUR } };
+    cell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    ws.getRow(numeroLigne).height = 22;
+  }
+
+  // En-tête : fond bleu nuit, texte blanc gras, retour à la ligne, hauteur adaptée, bordure d'accent.
+  headerRow.eachCell({ includeEmpty: false }, (cell) => {
+    cell.font = ENTETE_POLICE;
+    cell.fill = ENTETE_FOND;
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    cell.border = { bottom: { style: "medium", color: { argb: BLEU_ELECTRIQUE } } };
+  });
+  headerRow.height = entetes.reduce(
+    (h, titre, i) => Math.max(h, hauteurTexte(titre, ws.getColumn(i + 1).width ?? 10, true)),
+    HAUTEUR_MIN,
+  );
+
+  // Lignes de données : bandes alternées, bordures fines, colonnes longues en retour à la ligne,
+  // lignes TOTAL en évidence (fond clair ou bandeau bleu nuit pour le total de session).
+  let indexDonnee = 0;
+  for (let i = 0; i < lignes.length; i++) {
+    const ligne = lignes[i]!;
+    const numeroLigne = ligneEntete + 1 + i;
+    if (ligne.kind === "banniere") continue;
+    const row = ws.getRow(numeroLigne);
+    const estTotalSession = ligneTotalSession === i;
+    const estTotal = lignesTotal.includes(i);
+    const estAlternee = indexDonnee % 2 === 1;
+    let hauteur = HAUTEUR_MIN;
+    row.eachCell({ includeEmpty: false }, (cell, col) => {
+      const valeurColonne = ligne.cellules[col - 1];
+      const estStyleProprio = valeurColonne?.kind === "texteStyle";
+      if (estTotalSession) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: NAVY } };
+        cell.font = { ...POLICE, bold: true, color: { argb: "FFFFFFFF" } };
+      } else if (estTotal) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: FOND_TOTAL } };
+        cell.font = { ...POLICE, bold: true, color: { argb: NAVY } };
+        cell.border = { ...cell.border, top: { style: "medium", color: { argb: NAVY } } };
+      } else {
+        if (!estStyleProprio) {
+          if (ligne.style?.fond) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: ligne.style.fond } };
+          else if (estAlternee) cell.fill = ALTERNEE_FOND;
+        }
+        if (ligne.style) {
+          cell.font = {
+            ...cell.font,
+            italic: ligne.style.italique ?? cell.font?.italic,
+            color: ligne.style.couleurTexte ? { argb: ligne.style.couleurTexte } : cell.font?.color,
+          };
+        }
+      }
+      cell.border = { ...cell.border, bottom: BORDURE_LEGERE, left: BORDURE_LEGERE, right: BORDURE_LEGERE };
+      if (colonnesLongues.includes(col)) {
+        cell.alignment = { ...cell.alignment, wrapText: true, vertical: "middle" };
+        hauteur = Math.max(hauteur, hauteurTexte(String(cell.value ?? ""), ws.getColumn(col).width ?? 20));
+      }
+    });
+    row.height = hauteur;
+    indexDonnee++;
+  }
+
+  // Volets figés juste sous l'en-tête, filtre automatique sur l'en-tête, quadrillage masqué.
+  ws.views = [{
+    state: "frozen", ySplit: ligneEntete, topLeftCell: `A${ligneEntete + 1}`, activeCell: `A${ligneEntete + 1}`,
+    showGridLines: false,
+  }];
+  ws.autoFilter = `A${ligneEntete}:${colonneLettre(nbCols)}${ligneEntete}`;
+  // Mise en page A4 paysage, ajustée en largeur, centrée, bandeau + en-tête répétés à l'impression.
+  ws.pageSetup = {
+    orientation: "landscape",
+    paperSize: 9, // A4
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+    horizontalCentered: true,
+    printTitlesRow: `1:${ligneEntete}`,
+    margins: { left: 0.4, right: 0.4, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
+  } as Partial<ExcelJS.PageSetup>;
+}
+
+// ─── Métadonnées du classeur et pied de page ─────────────────────────────────
+
+function appliquerMetadonnees(wb: ExcelJS.Workbook, dossier: DossierTerrain, typeLabel: string, genereLe: Date) {
+  const { session, reference } = dossier;
+  const periode = periodeAvecAnnee(session.dateDebut, session.dateFin);
+  wb.creator = "SPC";
+  wb.lastModifiedBy = "SPC";
+  wb.company = "SPC";
+  wb.title = `${session.client} – ${typeLabel}`;
+  wb.subject = typeLabel;
+  wb.description = [session.client, session.site, periode, reference?.code].filter(Boolean).join(" · ");
+  wb.created = genereLe;
+  wb.modified = genereLe;
+}
+
+/** Pied de page (item 6) : gauche « généré le », centre titre + client, droite pagination. */
+function appliquerPiedDePage(ws: ExcelJS.Worksheet, dossier: DossierTerrain, typeLabel: string, genereLe: Date) {
+  ws.headerFooter.oddFooter =
+    `&LSPC – Document généré le ${dateFRLocale(genereLe)}&C${typeLabel} – ${dossier.session.client}&RPage &P / &N`;
+}
+
+function infosBandeau(dossier: DossierTerrain, titre: string, sousTitre: string | undefined): InfosBandeau {
+  const { session, reference } = dossier;
+  return {
+    titre,
+    sousTitre,
+    client: session.client,
+    site: session.site,
+    periode: periodeAvecAnnee(session.dateDebut, session.dateFin),
+    version: reference ? labelVersion(reference) : undefined,
+  };
+}
+
+export interface OptionsExport {
+  /** Date de génération injectée (tests, ou pour figer le pied de page) ; par défaut la date courante. */
+  genereLe?: Date;
+}
+
+// ─── 1. Planning client ───────────────────────────────────────────────────────
+
+const TITRE_PLANNING = "Planning des surveillances";
+
+const ENTETES_PLANNING = [
+  "Jour", "Date", "Début", "Fin", "Formation", "Salle", "Nb étudiants", "Nb surveillants",
+  "Surveillant 1", "Surveillant 2", "Informations complémentaires",
+];
+
 /** Classeur « Planning client » : une feuille par semaine, basé sur la version de référence. */
-export function classeurPlanning(dossier: DossierTerrain): ExcelJS.Workbook {
+export function classeurPlanning(dossier: DossierTerrain, options: OptionsExport = {}): ExcelJS.Workbook {
   const reference = dossier.reference;
   if (!reference) throw new Error("Aucune version validée : impossible de générer le planning.");
   const nomDe = nomDeDossier(dossier);
+  const genereLe = options.genereLe ?? new Date();
 
   const wb = new ExcelJS.Workbook();
-  appliquerMetadonnees(wb, dossier, "Planning client");
+  appliquerMetadonnees(wb, dossier, TITRE_PLANNING, genereLe);
 
   const items: LigneDatee[] = [];
   for (const e of reference.epreuves) {
@@ -317,15 +635,15 @@ export function classeurPlanning(dossier: DossierTerrain): ExcelJS.Workbook {
         texte(e.salle ?? ""),
         texte(e.etudiants ?? ""),
         e.nbSurveillants != null ? { kind: "nombre", v: e.nbSurveillants } : texte(""),
-        texte(textePoste(p1, nomDe)),
-        texte(textePoste(p2, nomDe)),
+        celluleNomPoste(textePoste(p1, nomDe)),
+        celluleNomPoste(textePoste(p2, nomDe)),
         texte(e.infos ?? ""),
       ],
     });
   }
   for (const v of dossier.volantReference) {
     items.push({
-      jour: v.jour, debut: v.debut, salle: "",
+      jour: v.jour, debut: v.debut, salle: "", volant: true,
       cellules: [
         texte(capitaliser(jourSemaine(v.jour))),
         { kind: "date", v: dateExcel(v.jour) },
@@ -344,29 +662,24 @@ export function classeurPlanning(dossier: DossierTerrain): ExcelJS.Workbook {
   for (const [lundi, groupe] of semaines) {
     const tri = [...groupe].sort(triDateeDebutSalle);
     const dernierJour = tri.reduce((max, x) => (x.jour > max ? x.jour : max), lundi);
-    const ws = wb.addWorksheet(`Semaine du ${ddmmFeuille(lundi)} au ${ddmmFeuille(dernierJour)}`);
-    appliquerEnTetePied(ws, dossier, "Planning client");
-    ecrireTableau(ws, ENTETES_PLANNING, tri.map((x) => x.cellules), { colonnesLongues: [11] });
+    const nomFeuille = `Semaine du ${ddmmFeuille(lundi)} au ${ddmmFeuille(dernierJour)}`;
+    const ws = wb.addWorksheet(nomFeuille);
+    appliquerPiedDePage(ws, dossier, TITRE_PLANNING, genereLe);
+    const ligneEntete = ecrireBandeauStandard(ws, ENTETES_PLANNING.length, infosBandeau(dossier, TITRE_PLANNING, nomFeuille));
+    ecrireTableau(ws, ENTETES_PLANNING, avecBannieresDeJour(tri), { colonnesLongues: [11], colonnesCentrees: [1, 3, 4, 6, 7], ligneEntete });
   }
   return wb;
 }
 
 // ─── 2. Feuille de présence ──────────────────────────────────────────────────
 
-const STATUT_LABEL: Record<StatutPresence, string> = { present: "Présent", retard: "Retard", absent: "Absent", remplace: "Remplacé" };
+const TITRE_PRESENCE = "Feuille de présence et d'émargement";
 
 function nomPoste(p: Poste | undefined, nomDe: (id: number) => string): string {
   if (!p) return "";
   if (p.surveillantId != null) return nomDe(p.surveillantId);
   if (p.nature === "a_pourvoir") return "À POURVOIR";
   return p.libelle ?? "";
-}
-
-function libellePresence(p: Poste | undefined, pr: Presence | undefined): string {
-  if (!p?.surveillantId) return "";
-  if (p.nature === "renfort") return "Non émargé (renfort)";
-  if (!pr) return "À pointer";
-  return STATUT_LABEL[pr.statut];
 }
 
 /** Durée réelle (minutes) d'un poste émargé : seuls « présent »/« retard » comptent (règle heures.ts). */
@@ -389,53 +702,76 @@ const ENTETES_PRESENCE = [
   "Surveillant 2", "Présence S2", "Remplacé par (S2)",
   "Durée réelle S1", "Durée réelle S2", "Observation",
 ];
+const ENTETES_HEURES_PAR_SURVEILLANT = ["Surveillant", "Heures prévues", "Heures effectuées", "Écart", "% réalisé", "Absences", "Retards"];
+
+function ligneBilan(libelle: string, prevuesMin: number, effectueesMin: number, absences: number, retards: number): ValeurCellule[] {
+  return [
+    texte(libelle), duree(prevuesMin), duree(effectueesMin), ecartDuree(effectueesMin - prevuesMin),
+    pourcentage(prevuesMin ? effectueesMin / prevuesMin : 0), { kind: "nombre", v: absences }, { kind: "nombre", v: retards },
+  ];
+}
+
+function cartesHeures(prevuesMin: number, effectueesMin: number, volantEffectueesMin: number): Carte[] {
+  const pct = prevuesMin ? effectueesMin / prevuesMin : 0;
+  return [
+    { libelle: "Heures prévues", valeur: duree(prevuesMin) },
+    { libelle: "Heures effectuées", valeur: duree(effectueesMin) },
+    { libelle: "Taux de réalisation", valeur: pourcentage(pct), accent: pct >= 1 ? "turquoise" : undefined },
+    { libelle: "Surveillance volante", valeur: duree(volantEffectueesMin) },
+  ];
+}
 
 /** Classeur « Feuille de présence » : bilan par surveillant puis une feuille par semaine. */
-export function classeurPresence(dossier: DossierTerrain): ExcelJS.Workbook {
+export function classeurPresence(dossier: DossierTerrain, options: OptionsExport = {}): ExcelJS.Workbook {
   const reference = dossier.reference;
   if (!reference) throw new Error("Aucune version validée : impossible de générer la feuille de présence.");
   const { presences, volantReference, session } = dossier;
   const nomDe = nomDeDossier(dossier);
   const presenceDe = new Map(presences.map((p) => [`${p.cleEpreuve}#${p.rang}`, p]));
+  const genereLe = options.genereLe ?? new Date();
 
   const wb = new ExcelJS.Workbook();
-  appliquerMetadonnees(wb, dossier, "Feuille de présence");
+  appliquerMetadonnees(wb, dossier, TITRE_PRESENCE, genereLe);
 
   // Feuille « Heures par surveillant », en premier.
   const bilan = calculerHeures(reference.epreuves, presences, volantReference, session.coordinateurId);
   const wsHeures = wb.addWorksheet("Heures par surveillant");
-  appliquerEnTetePied(wsHeures, dossier, "Feuille de présence");
+  appliquerPiedDePage(wsHeures, dossier, TITRE_PRESENCE, genereLe);
   // Même présentation que le classeur « Heures effectuées » : surveillants, total
   // surveillants (hors volant), ligne de la surveillance volante, total session.
   const coordId = session.coordinateurId;
   const lignesSurv = [...bilan.parSurveillant]
     .filter((b) => b.surveillantId !== coordId)
     .sort((a, b) => nomDe(a.surveillantId).localeCompare(nomDe(b.surveillantId), "fr"));
-  const entetesHeures = ["Surveillant", "Heures prévues", "Heures effectuées", "Écart", "% réalisé", "Absences", "Retards"];
-  const ligneBilan = (libelle: string, prevuesMin: number, effectueesMin: number, absences: number, retards: number): ValeurCellule[] => [
-    texte(libelle), duree(prevuesMin), duree(effectueesMin), duree(effectueesMin - prevuesMin, true),
-    { kind: "pct", v: prevuesMin ? effectueesMin / prevuesMin : 0 }, { kind: "nombre", v: absences }, { kind: "nombre", v: retards },
-  ];
-  const lignesHeures: ValeurCellule[][] = lignesSurv.map((b) =>
-    ligneBilan(nomDe(b.surveillantId), b.prevuesMin, b.effectueesMin, b.absences, b.retards),
+  const lignesHeures: LigneTableau[] = lignesSurv.map((b) =>
+    ligneDonnee(ligneBilan(nomDe(b.surveillantId), b.prevuesMin, b.effectueesMin, b.absences, b.retards)),
   );
-  const totauxHeures: number[] = [];
-  lignesHeures.push(ligneBilan(
+  lignesHeures.push(ligneDonnee(ligneBilan(
     "TOTAL surveillants",
     bilan.prevuesHorsCoordinateurMin, bilan.effectueesHorsCoordinateurMin,
     lignesSurv.reduce((s, b) => s + b.absences, 0), lignesSurv.reduce((s, b) => s + b.retards, 0),
-  ));
-  totauxHeures.push(lignesHeures.length - 1);
+  )));
+  const ligneTotalSurveillantsIdx = lignesHeures.length - 1;
+  let ligneTotalSessionIdx: number | undefined;
+  let volantEffectueesMin = 0;
   if (coordId != null) {
     const coord = bilan.parSurveillant.find((b) => b.surveillantId === coordId);
-    lignesHeures.push(ligneBilan(
-      `Surveillance volante (${nomDe(coordId)})`,
-      coord?.prevuesMin ?? 0, coord?.effectueesMin ?? 0, coord?.absences ?? 0, coord?.retards ?? 0,
+    volantEffectueesMin = coord?.effectueesMin ?? 0;
+    lignesHeures.push(ligneDonnee(
+      ligneBilan(`Surveillance volante (${nomDe(coordId)})`, coord?.prevuesMin ?? 0, coord?.effectueesMin ?? 0, coord?.absences ?? 0, coord?.retards ?? 0),
+      { italique: true },
     ));
-    lignesHeures.push(ligneBilan("TOTAL session (volant compris)", bilan.prevuesMin, bilan.effectueesMin, bilan.absences, bilan.retards));
-    totauxHeures.push(lignesHeures.length - 1);
+    lignesHeures.push(ligneDonnee(ligneBilan("TOTAL session (volant compris)", bilan.prevuesMin, bilan.effectueesMin, bilan.absences, bilan.retards)));
+    ligneTotalSessionIdx = lignesHeures.length - 1;
   }
-  ecrireTableau(wsHeures, entetesHeures, lignesHeures, { lignesTotal: totauxHeures });
+  const ligneEnteteSynthese = ecrireBandeauSynthese(
+    wsHeures, ENTETES_HEURES_PAR_SURVEILLANT.length,
+    infosBandeau(dossier, TITRE_PRESENCE, "Heures par surveillant"),
+    cartesHeures(bilan.prevuesHorsCoordinateurMin, bilan.effectueesHorsCoordinateurMin, volantEffectueesMin),
+  );
+  ecrireTableau(wsHeures, ENTETES_HEURES_PAR_SURVEILLANT, lignesHeures, {
+    lignesTotal: [ligneTotalSurveillantsIdx], ligneTotalSession: ligneTotalSessionIdx, ligneEntete: ligneEnteteSynthese,
+  });
 
   // Feuilles hebdomadaires : une ligne par épreuve.
   const items: LigneDatee[] = reference.epreuves.map((e) => {
@@ -454,11 +790,11 @@ export function classeurPresence(dossier: DossierTerrain): ExcelJS.Workbook {
         texte(e.formation ?? ""),
         texte(e.salle ?? ""),
         texte(e.etudiants ?? ""),
-        texte(nomPoste(p1, nomDe)),
-        texte(libellePresence(p1, pr1)),
+        celluleNomPoste(nomPoste(p1, nomDe)),
+        celluleLibellePresence(p1, pr1),
         texte(pr1?.remplaceParId != null ? nomDe(pr1.remplaceParId) : ""),
-        texte(nomPoste(p2, nomDe)),
-        texte(libellePresence(p2, pr2)),
+        celluleNomPoste(nomPoste(p2, nomDe)),
+        celluleLibellePresence(p2, pr2),
         texte(pr2?.remplaceParId != null ? nomDe(pr2.remplaceParId) : ""),
         celluleDureeReelle(p1, pr1, dureePrevue),
         celluleDureeReelle(p2, pr2, dureePrevue),
@@ -471,27 +807,32 @@ export function classeurPresence(dossier: DossierTerrain): ExcelJS.Workbook {
   for (const [lundi, groupe] of semaines) {
     const tri = [...groupe].sort(triDateeDebutSalle);
     const dernierJour = tri.reduce((max, x) => (x.jour > max ? x.jour : max), lundi);
-    const ws = wb.addWorksheet(`Semaine du ${ddmmFeuille(lundi)} au ${ddmmFeuille(dernierJour)}`);
-    appliquerEnTetePied(ws, dossier, "Feuille de présence");
-    ecrireTableau(ws, ENTETES_PRESENCE, tri.map((x) => x.cellules), { colonnesLongues: [16] });
+    const nomFeuille = `Semaine du ${ddmmFeuille(lundi)} au ${ddmmFeuille(dernierJour)}`;
+    const ws = wb.addWorksheet(nomFeuille);
+    appliquerPiedDePage(ws, dossier, TITRE_PRESENCE, genereLe);
+    const ligneEntete = ecrireBandeauStandard(ws, ENTETES_PRESENCE.length, infosBandeau(dossier, TITRE_PRESENCE, nomFeuille));
+    ecrireTableau(ws, ENTETES_PRESENCE, avecBannieresDeJour(tri), { colonnesLongues: [16], colonnesCentrees: [1, 3, 4, 6, 7], ligneEntete });
   }
   return wb;
 }
 
 // ─── 3. Heures effectuées ────────────────────────────────────────────────────
 
+const TITRE_HEURES = "Heures effectuées";
+
 /** Classeur « Heures effectuées » : prévu, effectué par semaine, total, écart, % réalisé. */
-export function classeurHeures(dossier: DossierTerrain): ExcelJS.Workbook {
+export function classeurHeures(dossier: DossierTerrain, options: OptionsExport = {}): ExcelJS.Workbook {
   const reference = dossier.reference;
   if (!reference) throw new Error("Aucune version validée : impossible de générer les heures effectuées.");
   const { presences, volantReference, session } = dossier;
   const nomDe = nomDeDossier(dossier);
   const coordId = session.coordinateurId;
+  const genereLe = options.genereLe ?? new Date();
 
   const wb = new ExcelJS.Workbook();
-  appliquerMetadonnees(wb, dossier, "Heures effectuées");
+  appliquerMetadonnees(wb, dossier, TITRE_HEURES, genereLe);
   const ws = wb.addWorksheet("Heures effectuées");
-  appliquerEnTetePied(ws, dossier, "Heures effectuées");
+  appliquerPiedDePage(ws, dossier, TITRE_HEURES, genereLe);
 
   const bilanGlobal = calculerHeures(reference.epreuves, presences, volantReference, coordId);
 
@@ -517,15 +858,13 @@ export function classeurHeures(dossier: DossierTerrain): ExcelJS.Workbook {
   function ligneSurveillant(id: number, prevuesMin: number, absences: number, retards: number): ValeurCellule[] {
     const effSemaines = bilansSemaines.map((s) => s.bilan.parSurveillant.find((b) => b.surveillantId === id)?.effectueesMin ?? 0);
     const total = effSemaines.reduce((s, m) => s + m, 0);
-    const ecart = total - prevuesMin;
-    const pct = prevuesMin ? total / prevuesMin : 0;
     return [
       texte(nomDe(id)),
       duree(prevuesMin),
       ...effSemaines.map((m) => duree(m)),
       duree(total),
-      duree(ecart, true),
-      { kind: "pct", v: pct },
+      ecartDuree(total - prevuesMin),
+      pourcentage(prevuesMin ? total / prevuesMin : 0),
       { kind: "nombre", v: absences },
       { kind: "nombre", v: retards },
     ];
@@ -534,47 +873,52 @@ export function classeurHeures(dossier: DossierTerrain): ExcelJS.Workbook {
   const surveillants = [...bilanGlobal.parSurveillant]
     .filter((b) => b.surveillantId !== coordId)
     .sort((a, b) => nomDe(a.surveillantId).localeCompare(nomDe(b.surveillantId), "fr"));
-  const lignes: ValeurCellule[][] = surveillants.map((b) => ligneSurveillant(b.surveillantId, b.prevuesMin, b.absences, b.retards));
+  const lignes: LigneTableau[] = surveillants.map((b) => ligneDonnee(ligneSurveillant(b.surveillantId, b.prevuesMin, b.absences, b.retards)));
 
   const totalPrevu = bilanGlobal.prevuesHorsCoordinateurMin;
   const totalEff = bilanGlobal.effectueesHorsCoordinateurMin;
   const totalEffSemaines = bilansSemaines.map((s) => s.bilan.effectueesHorsCoordinateurMin);
-  const ecartTotal = totalEff - totalPrevu;
-  const pctTotal = totalPrevu ? totalEff / totalPrevu : 0;
   const absencesTotal = surveillants.reduce((s, b) => s + b.absences, 0);
   const retardsTotal = surveillants.reduce((s, b) => s + b.retards, 0);
-  lignes.push([
+  lignes.push(ligneDonnee([
     texte("TOTAL surveillants"),
     duree(totalPrevu),
     ...totalEffSemaines.map((m) => duree(m)),
     duree(totalEff),
-    duree(ecartTotal, true),
-    { kind: "pct", v: pctTotal },
+    ecartDuree(totalEff - totalPrevu),
+    pourcentage(totalPrevu ? totalEff / totalPrevu : 0),
     { kind: "nombre", v: absencesTotal },
     { kind: "nombre", v: retardsTotal },
-  ]);
-  const lignesTotal = [lignes.length - 1];
+  ]));
+  const ligneTotalSurveillantsIdx = lignes.length - 1;
 
+  let volantEffectueesMin = 0;
+  let ligneTotalSessionIdx: number | undefined;
   if (coordId != null) {
     const coord = bilanGlobal.parSurveillant.find((b) => b.surveillantId === coordId);
+    volantEffectueesMin = coord?.effectueesMin ?? 0;
     const ligneCoord = ligneSurveillant(coordId, coord?.prevuesMin ?? 0, coord?.absences ?? 0, coord?.retards ?? 0);
     ligneCoord[0] = texte(`Surveillance volante (${nomDe(coordId)})`);
-    lignes.push(ligneCoord);
+    lignes.push(ligneDonnee(ligneCoord, { italique: true }));
     // Total session, volant compris : tiré directement du moteur (bilan global et bilans hebdomadaires).
-    lignes.push([
+    lignes.push(ligneDonnee([
       texte("TOTAL session (volant compris)"),
       duree(bilanGlobal.prevuesMin),
       ...bilansSemaines.map((s) => duree(s.bilan.effectueesMin)),
       duree(bilanGlobal.effectueesMin),
-      duree(bilanGlobal.effectueesMin - bilanGlobal.prevuesMin, true),
-      { kind: "pct", v: bilanGlobal.prevuesMin ? bilanGlobal.effectueesMin / bilanGlobal.prevuesMin : 0 },
+      ecartDuree(bilanGlobal.effectueesMin - bilanGlobal.prevuesMin),
+      pourcentage(bilanGlobal.prevuesMin ? bilanGlobal.effectueesMin / bilanGlobal.prevuesMin : 0),
       { kind: "nombre", v: bilanGlobal.absences },
       { kind: "nombre", v: bilanGlobal.retards },
-    ]);
-    lignesTotal.push(lignes.length - 1);
+    ]));
+    ligneTotalSessionIdx = lignes.length - 1;
   }
 
-  ecrireTableau(ws, entetes, lignes, { lignesTotal });
+  const ligneEntete = ecrireBandeauSynthese(
+    ws, entetes.length, infosBandeau(dossier, TITRE_HEURES, undefined),
+    cartesHeures(totalPrevu, totalEff, volantEffectueesMin),
+  );
+  ecrireTableau(ws, entetes, lignes, { lignesTotal: [ligneTotalSurveillantsIdx], ligneTotalSession: ligneTotalSessionIdx, ligneEntete });
   return wb;
 }
 
