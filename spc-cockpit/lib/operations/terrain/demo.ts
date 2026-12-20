@@ -11,7 +11,7 @@ const SESSION: SessionTerrain = {
   site: "Campus Démo – bâtiment A",
   adresse: "1 avenue de l'Exemple, 51100 Reims",
   dateDebut: "2026-12-14",
-  dateFin: "2026-12-18",
+  dateFin: "2026-12-22",
   coordinateurId: 900,
   statut: "en_cours",
 };
@@ -32,6 +32,9 @@ function e(jour: string, debut: string, fin: string, salle: string, formation: s
 
 const J1 = "2026-12-14";
 const J2 = "2026-12-15";
+// Semaine suivante (toujours fictive) : sert à vérifier les exports multi-semaines.
+const J3 = "2026-12-21";
+const J4 = "2026-12-22";
 
 const V1: Epreuve[] = [
   e(J1, "08:30", "12:15", "A04", "L1 Droit", "42", 2, [{ rang: 1, surveillantId: 901, nature: "titulaire" }, { rang: 2, surveillantId: 902, nature: "titulaire" }]),
@@ -41,6 +44,8 @@ const V1: Epreuve[] = [
   e(J1, "13:30", "17:15", "B25", "L1 ScPo", "1", 1, [{ rang: 1, nature: "a_pourvoir", libelle: "À POURVOIR" }], "TT + secrétaire"),
   e(J2, "08:30", "12:15", "A04", "L1 Droit", "42", 2, [{ rang: 1, surveillantId: 905, nature: "titulaire" }, { rang: 2, surveillantId: 906, nature: "titulaire" }]),
   e(J2, "08:30", "11:15", "A21", "L3 Droit", "15", 1, [{ rang: 1, surveillantId: 902, nature: "titulaire" }]),
+  e(J3, "08:30", "11:30", "A04", "L2 Droit", "30", 1, [{ rang: 1, surveillantId: 903, nature: "titulaire" }]),
+  e(J4, "08:30", "12:15", "A15", "L1 Droit", "20", 1, [{ rang: 1, surveillantId: 904, nature: "titulaire" }]),
 ];
 
 const V2: Epreuve[] = V1.map((x) => ({ ...x, postes: x.postes.map((p) => ({ ...p })) }));
@@ -62,6 +67,7 @@ export function demoDossier(versionId?: string): DossierTerrain {
     { jour: J1, debut: "08:30", fin: "13:15", surveillantId: 900 },
     { jour: J1, debut: "13:15", fin: "17:15", surveillantId: 900 },
     { jour: J2, debut: "08:30", fin: "13:15", surveillantId: 900 },
+    { jour: J3, debut: "08:30", fin: "11:30", surveillantId: 900 },
   ];
   return {
     demo: true,
@@ -77,6 +83,7 @@ export function demoDossier(versionId?: string): DossierTerrain {
       { cleEpreuve: V1[0].cle, rang: 2, statut: "present" },
       { cleEpreuve: V1[1].cle, rang: 1, statut: "remplace", remplaceParId: 906, dureeReelleMin: 120, observation: "Absente (transport) – remplacée à 9h15, volant de 8h30 à 9h15" },
       { cleEpreuve: V1[2].cle, rang: 1, statut: "retard", observation: "Arrivé à 8h45" },
+      { cleEpreuve: V1[7].cle, rang: 1, statut: "present" },
     ],
     equipe: [
       { surveillantId: 905, nouveau: true, covoiturage: "Covoit. 1", indisponibilites: ["2026-12-16"] },
