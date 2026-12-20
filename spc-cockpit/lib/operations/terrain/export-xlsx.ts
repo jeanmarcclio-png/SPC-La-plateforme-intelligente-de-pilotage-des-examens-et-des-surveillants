@@ -209,11 +209,29 @@ const STATUT_STYLE: Record<StatutPresence, { fond: string; texte: string }> = {
 };
 const GRIS_A_POINTER = "FF718096";
 
-/** Pastille de présence (fond + texte colorés) ou « À pointer »/« Non émargé » en gris italique. */
-function celluleLibellePresence(p: Poste | undefined, pr: Presence | undefined): ValeurCellule {
+const ORANGE_A_POINTER = "FFC2410C";
+
+/**
+ * Date ISO (aaaa-mm-jj) d'un instant à l'heure de Paris (le serveur tourne en UTC) —
+ * sert seulement à comparer des jours.
+ */
+function jourISO(d: Date): string {
+  return new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+/**
+ * Pastille de présence (fond + texte colorés). Sans saisie, le libellé dépend du jour
+ * de l'épreuve par rapport à la date de génération :
+ * jour passé → « Non pointé » (gris) ; aujourd'hui → « À pointer » (orange) ; à venir → « À venir » (gris).
+ */
+function celluleLibellePresence(p: Poste | undefined, pr: Presence | undefined, jour: string, aujourdhui: string): ValeurCellule {
   if (!p?.surveillantId) return texte("");
   if (p.nature === "renfort") return celluleStyle("Non émargé (renfort)", { couleurTexte: GRIS_A_POINTER, italique: true, centre: true });
-  if (!pr) return celluleStyle("À pointer", { couleurTexte: GRIS_A_POINTER, italique: true, centre: true });
+  if (!pr) {
+    if (jour < aujourdhui) return celluleStyle("Non pointé", { couleurTexte: GRIS_A_POINTER, italique: true, centre: true });
+    if (jour === aujourdhui) return celluleStyle("À pointer", { couleurTexte: ORANGE_A_POINTER, gras: true, centre: true });
+    return celluleStyle("À venir", { couleurTexte: GRIS_A_POINTER, italique: true, centre: true });
+  }
   const style = STATUT_STYLE[pr.statut];
   return celluleStyle(STATUT_LABEL[pr.statut], { fond: style.fond, couleurTexte: style.texte, centre: true });
 }
@@ -729,6 +747,7 @@ export function classeurPresence(dossier: DossierTerrain, options: OptionsExport
   const nomDe = nomDeDossier(dossier);
   const presenceDe = new Map(presences.map((p) => [`${p.cleEpreuve}#${p.rang}`, p]));
   const genereLe = options.genereLe ?? new Date();
+  const aujourdhui = jourISO(genereLe);
 
   const wb = new ExcelJS.Workbook();
   appliquerMetadonnees(wb, dossier, TITRE_PRESENCE, genereLe);
@@ -791,10 +810,10 @@ export function classeurPresence(dossier: DossierTerrain, options: OptionsExport
         texte(e.salle ?? ""),
         texte(e.etudiants ?? ""),
         celluleNomPoste(nomPoste(p1, nomDe)),
-        celluleLibellePresence(p1, pr1),
+        celluleLibellePresence(p1, pr1, e.jour, aujourdhui),
         texte(pr1?.remplaceParId != null ? nomDe(pr1.remplaceParId) : ""),
         celluleNomPoste(nomPoste(p2, nomDe)),
-        celluleLibellePresence(p2, pr2),
+        celluleLibellePresence(p2, pr2, e.jour, aujourdhui),
         texte(pr2?.remplaceParId != null ? nomDe(pr2.remplaceParId) : ""),
         celluleDureeReelle(p1, pr1, dureePrevue),
         celluleDureeReelle(p2, pr2, dureePrevue),

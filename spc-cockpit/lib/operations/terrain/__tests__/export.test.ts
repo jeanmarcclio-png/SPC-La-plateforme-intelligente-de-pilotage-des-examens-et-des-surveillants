@@ -329,3 +329,35 @@ describe("options.genereLe", () => {
     expect(wb.worksheets[0]!.headerFooter.oddFooter).toContain("20/12/2026");
   });
 });
+
+describe("libellé de présence non saisie selon le jour", () => {
+  function libellesSemaine2(genereLe: Date): string[] {
+    const wb = classeurPresence(dossier, { genereLe });
+    const ws = wb.worksheets[wb.worksheets.length - 1]!; // semaine du 21-12 (aucune présence saisie)
+    const valeurs: string[] = [];
+    ws.eachRow((row) => row.eachCell((cell) => { if (typeof cell.value === "string") valeurs.push(cell.value); }));
+    return valeurs;
+  }
+
+  it("affiche « À pointer » le jour même et « À venir » pour les jours suivants", () => {
+    const v = libellesSemaine2(new Date("2026-12-21T09:00:00+01:00"));
+    expect(v).toContain("À pointer");
+    expect(v).toContain("À venir");
+    expect(v).not.toContain("Non pointé");
+  });
+
+  it("affiche « Non pointé » pour un jour passé sans saisie", () => {
+    const v = libellesSemaine2(new Date("2026-12-23T09:00:00+01:00"));
+    expect(v).toContain("Non pointé");
+    expect(v).not.toContain("À pointer");
+    expect(v).not.toContain("À venir");
+  });
+
+  it("n'a aucun poste non pointé sur la première semaine de la démo (déjà écoulée)", () => {
+    const wb = classeurPresence(dossier, { genereLe: new Date("2026-12-23T09:00:00+01:00") });
+    const ws = wb.worksheets[1]!; // semaine du 14-12
+    const valeurs: string[] = [];
+    ws.eachRow((row) => row.eachCell((cell) => { if (typeof cell.value === "string") valeurs.push(cell.value); }));
+    expect(valeurs).not.toContain("Non pointé");
+  });
+});
