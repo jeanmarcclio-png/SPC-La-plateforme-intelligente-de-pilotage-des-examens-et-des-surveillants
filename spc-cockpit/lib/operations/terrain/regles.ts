@@ -19,7 +19,11 @@ export interface AlerteTerrain {
     | "covoiturage_jours"
     | "covoiturage_salle"
     | "poste_pourvu_modifie"
-    | "date_hors_session";
+    | "date_hors_session"
+    // Journal d'événements terrain (§34) — cohérence entre présences et événements.
+    | "presence_sans_evenement"
+    | "evenement_sans_presence"
+    | "evenement_hors_session";
   message: string;
   cle?: string;
   surveillantId?: number;

@@ -154,6 +154,11 @@ describe("classeurPlanning", () => {
   });
 });
 
+/** Feuilles hebdomadaires de présence uniquement (exclut « Heures par surveillant » et « Journal des événements »). */
+function feuillesSemaine(wb: ExcelJS.Workbook): ExcelJS.Worksheet[] {
+  return wb.worksheets.filter((ws) => ws.name.startsWith("Semaine du"));
+}
+
 describe("classeurPresence", () => {
   const wb = classeurPresence(dossier);
 
@@ -196,13 +201,12 @@ describe("classeurPresence", () => {
   });
 
   it("a une ligne par épreuve de la version de référence, par semaine (hors bandeaux de jour)", () => {
-    const feuillesSemaine = wb.worksheets.slice(1);
-    const totalLignes = feuillesSemaine.reduce((n, ws) => n + lignesEpreuves(ws, LIGNE_ENTETE_STANDARD).length, 0);
+    const totalLignes = feuillesSemaine(wb).reduce((n, ws) => n + lignesEpreuves(ws, LIGNE_ENTETE_STANDARD).length, 0);
     expect(totalLignes).toBe(dossier.reference!.epreuves.length);
   });
 
   it("insère un bandeau séparateur par jour sur les feuilles hebdomadaires", () => {
-    for (const ws of wb.worksheets.slice(1)) {
+    for (const ws of feuillesSemaine(wb)) {
       const joursDistincts = new Set(lignesEpreuves(ws, LIGNE_ENTETE_STANDARD).map((row) => (row.getCell(2).value as Date).toISOString().slice(0, 10)));
       expect(nombreBannieresDeJour(ws, LIGNE_ENTETE_STANDARD)).toBe(joursDistincts.size);
     }
@@ -221,7 +225,7 @@ describe("classeurPresence", () => {
 
   it("colore la pastille « Présent » en turquoise clair (#E6F6F4)", () => {
     let trouve = false;
-    for (const ws of wb.worksheets.slice(1)) {
+    for (const ws of feuillesSemaine(wb)) {
       ws.eachRow({ includeEmpty: false }, (row) => {
         row.eachCell({ includeEmpty: false }, (cell) => {
           if (cell.text === "Présent") {
@@ -239,7 +243,7 @@ describe("classeurPresence", () => {
     const vueHeures = wsHeures.views[0] as VueFigee;
     expect(vueHeures.ySplit).toBe(LIGNE_ENTETE_SYNTHESE);
     expect(vueHeures.topLeftCell).toBe(`A${LIGNE_ENTETE_SYNTHESE + 1}`);
-    for (const ws of wb.worksheets.slice(1)) {
+    for (const ws of feuillesSemaine(wb)) {
       const vue = ws.views[0] as VueFigee;
       expect(vue.ySplit).toBe(LIGNE_ENTETE_STANDARD);
       expect(vue.topLeftCell).toBe(`A${LIGNE_ENTETE_STANDARD + 1}`);
@@ -256,6 +260,37 @@ describe("classeurPresence", () => {
     expect(epreuvesAvecNote.length).toBeGreaterThan(0);
     for (const e of epreuvesAvecNote) expect(texteComplet).toContain(e.noteInterne);
     for (const ws of wb.worksheets) expect(ws.getRow(3).getCell(1).text).toContain("Document interne SPC");
+  });
+});
+
+describe("Journal des événements (§34, classeurPresence)", () => {
+  it("ajoute une feuille « Journal des événements » quand le dossier en porte (document interne)", () => {
+    const wb = classeurPresence(dossier);
+    const ws = wb.worksheets.find((w) => w.name === "Journal des événements");
+    expect(ws).toBeDefined();
+    expect(ws!.getRow(LIGNE_ENTETE_STANDARD).values as unknown[]).toEqual(
+      [undefined, "Date", "Horaire", "Salle", "Type", "Surveillant", "Remplaçant", "Description", "Visible client"],
+    );
+    expect(ws!.getRow(3).getCell(1).text).toContain("Document interne SPC");
+    const texte = ws!.getSheetValues().flat().filter((v): v is string => typeof v === "string");
+    expect(texte).toContain("Absence");
+    expect(texte).toContain("Incident");
+    expect(texte.some((t) => t === "Oui")).toBe(true); // au moins un événement visible client
+  });
+
+  it("omet la feuille « Journal des événements » quand le dossier n'en porte aucun", () => {
+    const sansEvenements = { ...dossier, evenements: [] };
+    const wb = classeurPresence(sansEvenements);
+    expect(wb.worksheets.find((w) => w.name === "Journal des événements")).toBeUndefined();
+  });
+
+  it("classeurPlanning (export client) ne contient jamais le texte d'un événement, même visible client", () => {
+    const wb = classeurPlanning(dossier);
+    const texteComplet = toutesLesCellules(wb).filter((v): v is string => typeof v === "string");
+    for (const ev of dossier.evenements) {
+      if (ev.description) expect(texteComplet.some((t) => t.includes(ev.description!))).toBe(false);
+    }
+    expect(texteComplet).not.toContain("Journal des événements");
   });
 });
 
@@ -360,7 +395,8 @@ describe("options.genereLe", () => {
 describe("libellé de présence non saisie selon le jour", () => {
   function libellesSemaine2(genereLe: Date): string[] {
     const wb = classeurPresence(dossier, { genereLe });
-    const ws = wb.worksheets[wb.worksheets.length - 1]!; // semaine du 21-12 (aucune présence saisie)
+    const semaines = feuillesSemaine(wb);
+    const ws = semaines[semaines.length - 1]!; // semaine du 21-12 (aucune présence saisie)
     const valeurs: string[] = [];
     ws.eachRow((row) => row.eachCell((cell) => { if (typeof cell.value === "string") valeurs.push(cell.value); }));
     return valeurs;

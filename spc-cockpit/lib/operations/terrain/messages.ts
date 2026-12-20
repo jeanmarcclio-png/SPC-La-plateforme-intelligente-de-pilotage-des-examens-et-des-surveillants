@@ -6,7 +6,7 @@ import { dateCourte, dateLongue, dureeMin, formatDuree, heureFR } from "./temps"
 import { prenom } from "./noms";
 import type { Changement } from "./versions";
 import { libelleChamp } from "./versions";
-import type { CreneauVolant, Epreuve, Presence, SessionTerrain } from "./types";
+import type { CreneauVolant, Epreuve, EvenementTerrain, Presence, SessionTerrain } from "./types";
 
 /** Clause utilisée dans les convocations SPC (validée sur la session ICP Reims, déc. 2026). */
 export function clauseIndicative(client: string): string {
@@ -100,10 +100,40 @@ export interface DonneesCompteRendu {
   ctx: ContexteMessage;
   /** Faits marquants saisis par le coordinateur (une phrase par élément). */
   faits?: string[];
+  /**
+   * Journal d'événements terrain (§34), optionnel. Quand il est non vide, la
+   * liste des absences/retards en provient (au lieu des présences brutes) ;
+   * pour le destinataire « client », seuls les événements `visibleClient`
+   * sont repris. Ne modifie jamais les heures (toujours calculées à part par
+   * calculerHeures, plus bas dans cette fonction).
+   */
+  evenements?: EvenementTerrain[];
 }
 
 function estMatin(e: Epreuve): boolean {
   return e.debut < "12:00";
+}
+
+/** Absences/retards du journal d'événements pour la période couverte ; null si aucun événement fourni (comportement actuel inchangé). */
+function depuisJournal(d: DonneesCompteRendu, eps: Epreuve[]): { absences: string[]; retards: string[] } | null {
+  if (!d.evenements?.length) return null;
+  const jours = new Set(d.jours);
+  const clesPeriode = new Set(eps.map((e) => e.cle));
+  let evts = d.evenements.filter((e) => jours.has(e.jour) && (!e.cleEpreuve || clesPeriode.has(e.cleEpreuve)) && (d.periode !== "matin" || !!e.cleEpreuve));
+  if (d.destinataire === "client") evts = evts.filter((e) => e.visibleClient);
+
+  const epreuveDe = new Map(eps.map((e) => [e.cle, e]));
+  const libelle = (e: EvenementTerrain, suffixe: string) => {
+    const qui = e.surveillantId != null ? d.nomDe(e.surveillantId) : "Poste";
+    const salle = e.cleEpreuve ? epreuveDe.get(e.cleEpreuve)?.salle ?? "" : "";
+    const ou = `${salle}${d.periode === "semaine" ? `, ${dateCourte(e.jour)}` : ""}`;
+    return `${qui} (${ou})${suffixe}`;
+  };
+  const absences = evts
+    .filter((e) => e.type === "absence")
+    .map((e) => libelle(e, e.remplacantId != null ? ` – remplacé(e) par ${e.remplacantId === d.coordinateurId ? "le surveillant volant" : d.nomDe(e.remplacantId)}` : " – non remplacé(e)"));
+  const retards = evts.filter((e) => e.type === "retard").map((e) => libelle(e, ""));
+  return { absences, retards };
 }
 
 export function compteRendu(d: DonneesCompteRendu): { objet: string; corps: string } {
@@ -112,8 +142,8 @@ export function compteRendu(d: DonneesCompteRendu): { objet: string; corps: stri
   const presenceDe = new Map(d.presences.map((p) => [`${p.cleEpreuve}#${p.rang}`, p]));
 
   const personnes = new Set<number>();
-  const absences: string[] = [];
-  const retards: string[] = [];
+  const absencesPresence: string[] = [];
+  const retardsPresence: string[] = [];
   let postesEmarges = 0;
   for (const e of eps) {
     for (const p of e.postes) {
@@ -126,11 +156,16 @@ export function compteRendu(d: DonneesCompteRendu): { objet: string; corps: stri
       const ou = `${e.salle ?? ""}${d.periode === "semaine" ? `, ${dateCourte(e.jour)}` : ""}`;
       if (pr.statut === "absent" || pr.statut === "remplace") {
         const par = pr.remplaceParId != null ? ` – remplacé(e) par ${pr.remplaceParId === d.coordinateurId ? "le surveillant volant" : d.nomDe(pr.remplaceParId)}` : " – non remplacé(e)";
-        absences.push(`${qui} (${ou})${par}`);
+        absencesPresence.push(`${qui} (${ou})${par}`);
       }
-      if (pr.statut === "retard") retards.push(`${qui} (${ou})`);
+      if (pr.statut === "retard") retardsPresence.push(`${qui} (${ou})`);
     }
   }
+  // Le journal d'événements (§34) fait foi quand il est renseigné sur la période
+  // (sinon on garde la déduction historique depuis les présences, ci-dessus).
+  const parJournal = depuisJournal(d, eps);
+  const absences = parJournal?.absences ?? absencesPresence;
+  const retards = parJournal?.retards ?? retardsPresence;
   const salles = new Set(eps.map((e) => e.salle).filter(Boolean));
   const etudiants = eps.reduce((s, e) => s + (Number(e.etudiants) || 0), 0);
 

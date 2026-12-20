@@ -11,8 +11,8 @@ import { dateLongue } from "./temps";
 import type { Affectation, Mission, Salle, Surveillant } from "../types";
 import { construireFrises, joursOuvresSemaine, type FrisesData } from "../frises";
 import type {
-  CreneauVolant, Epreuve, ExceptionPause, MembreEquipe, MessageTerrain, NaturePoste,
-  Personne, Presence, SessionTerrain, StatutPresence, StatutVersion, VersionPlanning,
+  CreneauVolant, Epreuve, EvenementTerrain, ExceptionPause, MembreEquipe, MessageTerrain, NaturePoste,
+  Personne, Presence, SessionTerrain, StatutPresence, StatutVersion, TypeEvenement, VersionPlanning,
 } from "./types";
 
 export interface VersionResume {
@@ -39,6 +39,8 @@ export interface DossierTerrain {
   equipe: MembreEquipe[];
   exceptions: ExceptionPause[];
   messages: MessageTerrain[];
+  /** Journal d'événements terrain (§34) : absences, retards, remplacements, incidents… Ne modifie jamais les heures. */
+  evenements: EvenementTerrain[];
   personnes: Personne[];
   precedenteValidee?: VersionPlanning; // dernière version « remplacée » (SMS de modification)
 }
@@ -121,13 +123,15 @@ export async function chargerDossierTerrain(sessionId: string, versionId?: strin
     if (error || !sess) return null;
     const session = versSession(sess);
 
-    const [{ data: vers }, { data: pres }, { data: equ }, { data: exc }, { data: msg }, { data: pers }] = await Promise.all([
+    const [{ data: vers }, { data: pres }, { data: equ }, { data: exc }, { data: msg }, { data: pers }, { data: evt }] = await Promise.all([
       supabase.from("terrain_versions").select("*").eq("session_id", sessionId).order("created_at"),
       supabase.from("terrain_presences").select("*").eq("session_id", sessionId),
       supabase.from("terrain_equipe").select("*").eq("session_id", sessionId),
       supabase.from("terrain_exceptions_pause").select("*").eq("session_id", sessionId),
       supabase.from("terrain_messages").select("*").eq("session_id", sessionId).order("created_at", { ascending: false }).limit(200),
       supabase.from("surveillants").select("id, nom, prenom, email, telephone").order("nom"),
+      // §34, migration éventuellement non appliquée (42P01 / PGRST205) : data reste null → [] ci-dessous, page intacte.
+      supabase.from("terrain_evenements").select("*").eq("session_id", sessionId).order("jour").order("debut"),
     ]);
 
     const versions = (vers ?? []).map(versResume);
@@ -173,6 +177,12 @@ export async function chargerDossierTerrain(sessionId: string, versionId?: strin
         id: Number(p.id),
         nom: p.prenom && !String(p.nom).includes(String(p.prenom)) ? `${p.nom} ${p.prenom}` : String(p.nom),
         email: s(p.email), telephone: s(p.telephone),
+      })),
+      evenements: (evt ?? []).map((e: Row) => ({
+        id: Number(e.id), jour: String(e.jour), cleEpreuve: s(e.cle_epreuve), type: e.type as TypeEvenement,
+        surveillantId: n(e.surveillant_id), remplacantId: n(e.remplacant_id),
+        debut: s(e.debut), fin: s(e.fin), description: s(e.description),
+        visibleClient: Boolean(e.visible_client), createdAt: s(e.created_at),
       })),
     };
   } catch {

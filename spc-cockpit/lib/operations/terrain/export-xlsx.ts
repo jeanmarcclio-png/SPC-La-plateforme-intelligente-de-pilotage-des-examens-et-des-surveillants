@@ -18,8 +18,9 @@ import ExcelJS from "exceljs";
 import { dureeMin, formatDuree, heureFR, dateCourte, dateLongue, lundiDe, jourSemaine } from "./temps";
 import { textePoste } from "./versions";
 import { calculerHeures } from "./heures";
+import { LIBELLES_EVENEMENT } from "./evenements";
 import type { DossierTerrain } from "./donnees";
-import type { Poste, Presence, StatutPresence, VersionPlanning } from "./types";
+import type { EvenementTerrain, Poste, Presence, StatutPresence, VersionPlanning } from "./types";
 
 // ─── Petits formatages locaux (texte uniquement, aucun calcul de durée) ──────
 
@@ -638,6 +639,12 @@ function infosBandeau(dossier: DossierTerrain, titre: string, sousTitre: string 
 export interface OptionsExport {
   /** Date de génération injectée (tests, ou pour figer le pied de page) ; par défaut la date courante. */
   genereLe?: Date;
+  /**
+   * Journal d'événements terrain (§34) à inclure dans classeurPresence (feuille
+   * « Journal des événements ») ; par défaut dossier.evenements. Jamais lu par
+   * classeurPlanning (export client) : un événement interne ne doit jamais fuiter.
+   */
+  evenements?: EvenementTerrain[];
 }
 
 // ─── 1. Planning client ───────────────────────────────────────────────────────
@@ -858,7 +865,53 @@ export function classeurPresence(dossier: DossierTerrain, options: OptionsExport
     ecrireTableau(ws, ENTETES_PRESENCE, avecBannieresDeJour(tri), { colonnesLongues: [16, 17], colonnesCentrees: [1, 3, 4, 6, 7], ligneEntete });
     ajusterLigneMeta(ws, ENTETES_PRESENCE.length);
   }
+
+  // Feuille « Journal des événements » (§34) : omise si vide. Document interne
+  // SPC uniquement — jamais dans classeurPlanning (export client).
+  const evenements = options.evenements ?? dossier.evenements;
+  if (evenements.length) {
+    ecrireFeuilleEvenements(wb, dossier, evenements, nomDe, genereLe);
+  }
+
   return wb;
+}
+
+const ENTETES_EVENEMENTS = ["Date", "Horaire", "Salle", "Type", "Surveillant", "Remplaçant", "Description", "Visible client"];
+
+function ecrireFeuilleEvenements(
+  wb: ExcelJS.Workbook,
+  dossier: DossierTerrain,
+  evenements: EvenementTerrain[],
+  nomDe: (id: number) => string,
+  genereLe: Date,
+) {
+  const epreuveDe = new Map((dossier.reference?.epreuves ?? []).map((e) => [e.cle, e]));
+  const items: LigneDatee[] = evenements.map((ev) => {
+    const ep = ev.cleEpreuve ? epreuveDe.get(ev.cleEpreuve) : undefined;
+    const debut = ev.debut ?? ep?.debut ?? "";
+    const fin = ev.fin ?? ep?.fin;
+    const horaire = debut && fin ? `${heureFR(debut)}-${heureFR(fin)}` : debut ? heureFR(debut) : "";
+    return {
+      jour: ev.jour, debut, salle: ep?.salle ?? "",
+      cellules: [
+        { kind: "date", v: dateExcel(ev.jour) },
+        texte(horaire),
+        texte(ep?.salle ?? ""),
+        texte(LIBELLES_EVENEMENT[ev.type]),
+        texte(ev.surveillantId != null ? nomDe(ev.surveillantId) : ""),
+        texte(ev.remplacantId != null ? nomDe(ev.remplacantId) : ""),
+        texte(ev.description ?? ""),
+        texte(ev.visibleClient ? "Oui" : "Non"),
+      ],
+    };
+  });
+  const tri = [...items].sort(triDateeDebutSalle);
+
+  const ws = wb.addWorksheet("Journal des événements");
+  appliquerPiedDePage(ws, dossier, TITRE_PRESENCE, genereLe);
+  const ligneEntete = ecrireBandeauStandard(ws, ENTETES_EVENEMENTS.length, infosBandeau(dossier, TITRE_PRESENCE, "Journal des événements", true));
+  ecrireTableau(ws, ENTETES_EVENEMENTS, avecBannieresDeJour(tri), { colonnesLongues: [7], colonnesCentrees: [1, 2, 3, 4, 8], ligneEntete });
+  ajusterLigneMeta(ws, ENTETES_EVENEMENTS.length);
 }
 
 // ─── 3. Heures effectuées ────────────────────────────────────────────────────

@@ -3,7 +3,7 @@
 
 import { cleEpreuve } from "./temps";
 import type { DossierTerrain } from "./donnees";
-import type { Epreuve, Personne, Presence, SessionTerrain, VersionPlanning } from "./types";
+import type { Epreuve, EvenementTerrain, Personne, Presence, SessionTerrain, VersionPlanning } from "./types";
 
 const SESSION: SessionTerrain = {
   id: "demo",
@@ -80,6 +80,38 @@ function presencesDemo(): Presence[] {
   return [...particulieres, ...presents];
 }
 
+/**
+ * Journal d'événements fictif, cohérent avec presencesDemo() : une absence
+ * couverte par un remplacement, un retard, une prolongation, un candidat
+ * absent et un incident visible client.
+ */
+function evenementsDemo(): EvenementTerrain[] {
+  return [
+    {
+      id: 1, jour: J1, cleEpreuve: V1[1]!.cle, type: "absence", surveillantId: 903, remplacantId: 906,
+      description: "Absente (transport) – volant de 8h30 à 9h15, puis remplacée par FABRE Tom.", visibleClient: false,
+      createdAt: "2026-12-14T09:20:00Z",
+    },
+    {
+      id: 2, jour: J1, cleEpreuve: V1[2]!.cle, type: "retard", surveillantId: 904,
+      description: "Arrivé à 8h45 (15 min de retard).", visibleClient: false, createdAt: "2026-12-14T08:50:00Z",
+    },
+    {
+      id: 3, jour: J2, cleEpreuve: V1[5]!.cle, type: "prolongation", debut: "12:15", fin: "13:15",
+      description: "Épreuve prolongée d'1h à la demande de l'établissement.", visibleClient: true, createdAt: "2026-12-15T11:00:00Z",
+    },
+    {
+      id: 4, jour: J1, cleEpreuve: V1[0]!.cle, type: "candidat_absent",
+      description: "1 candidate absente (L1 Droit, A04).", visibleClient: false, createdAt: "2026-12-14T09:00:00Z",
+    },
+    {
+      id: 5, jour: J1, cleEpreuve: V1[1]!.cle, type: "incident",
+      description: "Coupure de courant d'environ 5 minutes en A15, sans impact sur l'épreuve.", visibleClient: true,
+      createdAt: "2026-12-14T10:05:00Z",
+    },
+  ];
+}
+
 export function demoDossier(versionId?: string): DossierTerrain {
   const courante = versionId === "demo-v1" ? VERSION_1 : VERSION_2;
   const volant = [
@@ -104,6 +136,7 @@ export function demoDossier(versionId?: string): DossierTerrain {
     ],
     exceptions: [],
     messages: [],
+    evenements: evenementsDemo(),
     personnes: PERSONNES,
   };
 }

@@ -6,9 +6,10 @@ import { ArrowLeft, CalendarDays, CheckCircle2, Clock, Info, MapPin, UserX, User
 import { PageHeader } from "@/components/ops/shell";
 import { Kpi } from "@/components/ops/Kpi";
 import { chargerDossierTerrain } from "@/lib/operations/terrain/donnees";
-import { calculerHeures, dateCourte, formatDuree, prenom, type ContexteMessage } from "@/lib/operations/terrain";
+import { calculerHeures, dateCourte, formatDuree, prenom, syntheseEvenements, type ContexteMessage } from "@/lib/operations/terrain";
 import { PlanningVersion } from "@/components/ops/terrain/PlanningVersion";
 import { PresenceJour } from "@/components/ops/terrain/PresenceJour";
+import { JournalEvenements } from "@/components/ops/terrain/JournalEvenements";
 import { BilanHeures } from "@/components/ops/terrain/BilanHeures";
 import { Convocations } from "@/components/ops/terrain/Convocations";
 import { ComptesRendus } from "@/components/ops/terrain/ComptesRendus";
@@ -18,6 +19,7 @@ import { BoutonsExport } from "@/components/ops/terrain/BoutonsExport";
 const ONGLETS = [
   { id: "planning", label: "Planning & versions" },
   { id: "presence", label: "Présence" },
+  { id: "evenements", label: "Événements" },
   { id: "heures", label: "Heures" },
   { id: "convocations", label: "Convocations & annuaire" },
   { id: "comptes-rendus", label: "Comptes rendus" },
@@ -45,7 +47,7 @@ export default async function SessionTerrainPage({
   const dossier = await chargerDossierTerrain(id, version);
   if (!dossier) notFound();
 
-  const { session, reference, presences, volantReference, personnes, equipe } = dossier;
+  const { session, reference, presences, volantReference, personnes, equipe, evenements } = dossier;
   const coordNom = personnes.find((p) => p.id === session.coordinateurId)?.nom;
   const ctx: ContexteMessage = { session: { client: session.client, site: session.site, adresse: session.adresse }, signataire: signataire(coordNom) };
   const bilan = calculerHeures(reference?.epreuves ?? [], presences, volantReference, session.coordinateurId);
@@ -53,6 +55,13 @@ export default async function SessionTerrainPage({
   const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
   const taux = bilan.prevuesHorsCoordinateurMin ? Math.round((bilan.effectueesHorsCoordinateurMin / bilan.prevuesHorsCoordinateurMin) * 100) : 0;
   const nomDe = Object.fromEntries(personnes.map((p) => [p.id, p.nom]));
+  // KPI « Absences » : dès qu'un journal d'événements existe, il fait foi (compte
+  // les absences couvertes séparément) ; sans journal, on garde le comportement
+  // historique (présences « absent »/« remplacé », sans distinction couverte/non).
+  const syntheseEvts = syntheseEvenements(evenements);
+  const kpiAbsences = evenements.length > 0
+    ? { valeur: syntheseEvts.absences, sub: `dont ${syntheseEvts.absencesCouvertes} couverte(s)` }
+    : { valeur: bilan.absences, sub: `${bilan.retards} retard(s)` };
 
   return (
     <div className="p-5 md:p-7 w-full max-w-[1560px] mx-auto pb-16">
@@ -86,7 +95,7 @@ export default async function SessionTerrainPage({
         <Kpi variant="vivid" accent="blue" label="Surveillants" value={String(surveillants.size)} sub={`+ volant · ${equipe.filter((m) => m.nouveau).length} nouveau(x)`} icon={<Users className="w-4 h-4" />} />
         <Kpi variant="vivid" accent="violet" label="Heures prévues" value={formatDuree(bilan.prevuesHorsCoordinateurMin)} sub="hors volant" icon={<Clock className="w-4 h-4" />} />
         <Kpi variant="vivid" accent="emerald" label="Effectuées" value={formatDuree(bilan.effectueesHorsCoordinateurMin)} sub={`${taux} % du prévu`} icon={<CheckCircle2 className="w-4 h-4" />} />
-        <Kpi variant="vivid" accent="red" label="Absences" value={String(bilan.absences)} sub={`${bilan.retards} retard(s)`} icon={<UserX className="w-4 h-4" />} />
+        <Kpi variant="vivid" accent="red" label="Absences" value={String(kpiAbsences.valeur)} sub={kpiAbsences.sub} icon={<UserX className="w-4 h-4" />} />
         <Kpi variant="vivid" accent="amber" label="À pourvoir" value={String(bilan.postesAPourvoir)} sub="postes sans surveillant" icon={<AlertTriangle className="w-4 h-4" />} />
       </div>
 
@@ -108,6 +117,7 @@ export default async function SessionTerrainPage({
 
       {onglet === "planning" && <PlanningVersion dossier={dossier} />}
       {onglet === "presence" && <PresenceJour dossier={dossier} jourInitial={jour ?? aujourdhui} />}
+      {onglet === "evenements" && <JournalEvenements dossier={dossier} />}
       {onglet === "heures" && <BilanHeures bilan={bilan} nomDe={nomDe} nouveaux={equipe.filter((m) => m.nouveau).map((m) => m.surveillantId)} coordinateurId={session.coordinateurId} titre={`${session.client} ${reference?.code ?? ""}`} />}
       {onglet === "convocations" && <Convocations dossier={dossier} ctx={ctx} />}
       {onglet === "comptes-rendus" && <ComptesRendus dossier={dossier} ctx={ctx} aujourdhui={aujourdhui} />}

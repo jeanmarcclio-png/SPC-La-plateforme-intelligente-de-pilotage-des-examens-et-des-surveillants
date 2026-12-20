@@ -15,8 +15,9 @@ import { getActiveOrgId } from "@/lib/auth/org";
 import { journaliser } from "@/lib/operations/journal";
 import { chargerDossierTerrain } from "@/lib/operations/terrain/donnees";
 import {
-  codeSuivant, controlerVersion, normaliserHeure, postesPourvusModifies, resoudreNoms,
-  type NaturePoste, type PlanningImporte, type StatutPresence, type TypeMessage,
+  codeSuivant, controlerVersion, dureeMin, normaliserHeure, postesPourvusModifies, resoudreNoms,
+  TYPES_EVENEMENT,
+  type NaturePoste, type PlanningImporte, type StatutPresence, type TypeEvenement, type TypeMessage,
 } from "@/lib/operations/terrain";
 
 type Resultat<T = unknown> = { error?: string; details?: string[]; data?: T };
@@ -484,6 +485,124 @@ export async function supprimerMessage(sessionId: string, id: number): Promise<R
   if ("error" in c) return { error: c.error };
   const { error } = await c.supabase.from("terrain_messages").delete().eq("id", id).eq("statut", "brouillon");
   if (error) return { error: error.message };
+  revalider(sessionId);
+  return {};
+}
+
+// ─── Journal d'événements terrain (§34) ───────────────────────────────────────
+// Les événements ne modifient jamais les heures (calculées uniquement par
+// lib/operations/terrain/heures.ts) : aucune écriture ici ne touche
+// terrain_presences, terrain_postes, terrain_epreuves ni terrain_volant.
+
+const MIGRATION_34_ABSENTE = "Migration §34 non appliquée : journal des événements indisponible.";
+
+/** Détecte l'absence de la table (migration §34 non appliquée) sans dépendre d'un driver précis. */
+function estTableAbsente(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  if (error.code === "42P01" || error.code === "PGRST205") return true;
+  const m = error.message ?? "";
+  return /terrain_evenements/i.test(m) && /(does not exist|could not find|schema cache)/i.test(m);
+}
+
+export interface SaisieEvenement {
+  jour: string;
+  cleEpreuve?: string | null;
+  type: TypeEvenement;
+  surveillantId?: number | null;
+  remplacantId?: number | null;
+  debut?: string | null;
+  fin?: string | null;
+  description?: string | null;
+  visibleClient?: boolean;
+}
+
+/** Valide et normalise une saisie d'événement (bornes de session, horaires, type). */
+async function validerSaisieEvenement(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  sessionId: string,
+  input: SaisieEvenement,
+): Promise<{ error: string } | { session: { dateDebut: string; dateFin: string; missionId: number | null }; debut: string | null; fin: string | null }> {
+  if (!TYPES_EVENEMENT.includes(input.type)) return { error: "Type d'événement invalide." };
+  const { data: sess } = await supabase.from("terrain_sessions").select("date_debut, date_fin, mission_id").eq("id", sessionId).maybeSingle();
+  if (!sess) return { error: "Session introuvable." };
+  if (input.jour < String(sess.date_debut) || input.jour > String(sess.date_fin)) {
+    return { error: "Le jour de l'événement est hors des dates de la session." };
+  }
+  let debut: string | null = null;
+  let fin: string | null = null;
+  if (input.debut) {
+    debut = normaliserHeure(input.debut);
+    if (!debut) return { error: `Heure de début illisible : « ${input.debut} ».` };
+  }
+  if (input.fin) {
+    fin = normaliserHeure(input.fin);
+    if (!fin) return { error: `Heure de fin illisible : « ${input.fin} ».` };
+  }
+  if (debut && fin && dureeMin(debut, fin) <= 0) return { error: "L'heure de fin doit être après l'heure de début." };
+  return { session: { dateDebut: String(sess.date_debut), dateFin: String(sess.date_fin), missionId: (sess.mission_id as number | null) ?? null }, debut, fin };
+}
+
+export async function ajouterEvenement(sessionId: string, input: SaisieEvenement): Promise<Resultat<{ id: number }>> {
+  if (sessionId.startsWith("demo")) return { error: DEMO };
+  const c = await contexte();
+  if ("error" in c) return { error: c.error };
+  const v = await validerSaisieEvenement(c.supabase, sessionId, input);
+  if ("error" in v) return { error: v.error };
+  const { data, error } = await c.supabase
+    .from("terrain_evenements")
+    .insert({
+      session_id: sessionId, org_id: c.org_id, jour: input.jour, cle_epreuve: input.cleEpreuve || null, type: input.type,
+      surveillant_id: input.surveillantId || null, remplacant_id: input.remplacantId || null,
+      debut: v.debut, fin: v.fin, description: input.description?.trim() || null,
+      visible_client: input.visibleClient ?? false, created_by: c.userId,
+    })
+    .select("id")
+    .single();
+  if (error) return { error: estTableAbsente(error) ? MIGRATION_34_ABSENTE : error.message };
+  await journaliser(c.supabase, {
+    missionId: v.session.missionId,
+    objet: `Terrain — événement (${input.type}) ajouté au journal (${input.jour})`,
+    nouvelle: input.description ?? null,
+    orgId: c.org_id,
+  });
+  revalider(sessionId);
+  return { data: { id: Number(data.id) } };
+}
+
+export async function modifierEvenement(sessionId: string, id: number, input: SaisieEvenement): Promise<Resultat> {
+  if (sessionId.startsWith("demo")) return { error: DEMO };
+  const c = await contexte();
+  if ("error" in c) return { error: c.error };
+  const v = await validerSaisieEvenement(c.supabase, sessionId, input);
+  if ("error" in v) return { error: v.error };
+  const { error } = await c.supabase
+    .from("terrain_evenements")
+    .update({
+      jour: input.jour, cle_epreuve: input.cleEpreuve || null, type: input.type,
+      surveillant_id: input.surveillantId || null, remplacant_id: input.remplacantId || null,
+      debut: v.debut, fin: v.fin, description: input.description?.trim() || null,
+      visible_client: input.visibleClient ?? false,
+    })
+    .eq("id", id)
+    .eq("session_id", sessionId);
+  if (error) return { error: estTableAbsente(error) ? MIGRATION_34_ABSENTE : error.message };
+  await journaliser(c.supabase, {
+    missionId: v.session.missionId,
+    objet: `Terrain — événement (${input.type}) modifié au journal (${input.jour})`,
+    nouvelle: input.description ?? null,
+    orgId: c.org_id,
+  });
+  revalider(sessionId);
+  return {};
+}
+
+export async function supprimerEvenement(sessionId: string, id: number): Promise<Resultat> {
+  if (sessionId.startsWith("demo")) return { error: DEMO };
+  const c = await contexte();
+  if ("error" in c) return { error: c.error };
+  const { error } = await c.supabase.from("terrain_evenements").delete().eq("id", id).eq("session_id", sessionId);
+  if (error) return { error: estTableAbsente(error) ? MIGRATION_34_ABSENTE : error.message };
+  await journaliser(c.supabase, { missionId: await missionDe(c.supabase, sessionId), objet: `Terrain — événement #${id} retiré du journal`, orgId: c.org_id });
   revalider(sessionId);
   return {};
 }

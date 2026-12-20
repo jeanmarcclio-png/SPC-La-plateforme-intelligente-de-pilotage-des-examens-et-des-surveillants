@@ -9,6 +9,9 @@ export type NaturePoste = "titulaire" | "renfort" | "remplacement" | "a_pourvoir
 export type StatutPresence = "present" | "retard" | "absent" | "remplace";
 export type TypeMessage = "convocation" | "modification" | "cr_matin" | "cr_journee" | "cr_semaine" | "autre";
 export type StatutMessage = "brouillon" | "valide" | "envoye";
+export type TypeEvenement =
+  | "absence" | "retard" | "remplacement" | "renfort" | "relais"
+  | "prolongation" | "candidat_absent" | "incident" | "signalement_client";
 
 export interface Personne {
   id: number;
@@ -96,6 +99,29 @@ export interface ExceptionPause {
   surveillantId: number;
   jour: string;
   motif?: string;
+}
+
+/**
+ * Événement du journal terrain (§34) : absence, retard, remplacement, renfort,
+ * relais, prolongation, candidat absent, incident, signalement client.
+ * Ne modifie jamais les heures (calculées uniquement par heures.ts).
+ */
+export interface EvenementTerrain {
+  id?: number;
+  jour: string; // ISO
+  /** null = événement de journée / hors salle (incident parking, signalement général…). */
+  cleEpreuve?: string;
+  type: TypeEvenement;
+  /** Personne concernée (absente, en retard…). */
+  surveillantId?: number;
+  /** Qui couvre (absence / remplacement / relais). */
+  remplacantId?: number;
+  debut?: string; // « HH:MM »
+  fin?: string;
+  description?: string;
+  /** Peut figurer dans un bilan/compte rendu client. Défaut false (interne). */
+  visibleClient: boolean;
+  createdAt?: string;
 }
 
 export interface MessageTerrain {
