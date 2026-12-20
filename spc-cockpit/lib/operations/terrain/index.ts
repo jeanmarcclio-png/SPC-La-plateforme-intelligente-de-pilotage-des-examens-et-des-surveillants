@@ -7,3 +7,4 @@ export * from "./versions";
 export * from "./import-planning";
 export * from "./messages";
 export * from "./pont";
+export * from "./export-xlsx";

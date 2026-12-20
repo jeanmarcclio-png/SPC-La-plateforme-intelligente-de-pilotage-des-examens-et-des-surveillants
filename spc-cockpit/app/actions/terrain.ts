@@ -311,6 +311,7 @@ export async function validerVersion(sessionId: string, versionId: string, confi
   const nomDe = (id: number) => dossier.personnes.find((p) => p.id === id)?.nom ?? `#${id}`;
   const bloquants = controlerVersion(dossier.courante.epreuves, {
     coordinateurId: dossier.session.coordinateurId, equipe: dossier.equipe, exceptions: dossier.exceptions, nomDe,
+    dateDebut: dossier.session.dateDebut, dateFin: dossier.session.dateFin,
   }).filter((a) => a.niveau === "bloquant");
   if (bloquants.length) return { error: "Validation impossible :", details: bloquants.map((a) => a.message) };
 

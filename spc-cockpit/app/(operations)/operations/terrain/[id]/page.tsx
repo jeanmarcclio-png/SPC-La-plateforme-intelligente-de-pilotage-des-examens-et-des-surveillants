@@ -13,6 +13,7 @@ import { BilanHeures } from "@/components/ops/terrain/BilanHeures";
 import { Convocations } from "@/components/ops/terrain/Convocations";
 import { ComptesRendus } from "@/components/ops/terrain/ComptesRendus";
 import { Equipe } from "@/components/ops/terrain/Equipe";
+import { BoutonsExport } from "@/components/ops/terrain/BoutonsExport";
 
 const ONGLETS = [
   { id: "planning", label: "Planning & versions" },
@@ -70,6 +71,7 @@ export default async function SessionTerrainPage({
             {reference ? <> · Référence : <strong className="text-slate-700">{reference.code}</strong></> : <> · <span className="text-amber-700 font-semibold">aucune version validée</span></>}
           </p>
         }
+        actions={<BoutonsExport sessionId={session.id} referenceDisponible={!!reference} />}
       />
 
       {dossier.demo && (

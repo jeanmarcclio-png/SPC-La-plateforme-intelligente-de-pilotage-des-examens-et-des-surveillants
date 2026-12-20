@@ -18,7 +18,8 @@ export interface AlerteTerrain {
     | "indisponible"
     | "covoiturage_jours"
     | "covoiturage_salle"
-    | "poste_pourvu_modifie";
+    | "poste_pourvu_modifie"
+    | "date_hors_session";
   message: string;
   cle?: string;
   surveillantId?: number;
@@ -60,15 +61,29 @@ export function controlerVersion(
     equipe?: MembreEquipe[];
     exceptions?: ExceptionPause[];
     nomDe?: (id: number) => string;
+    /** Bornes de la session (ISO) : signale toute épreuve datée hors de cette période. */
+    dateDebut?: string;
+    dateFin?: string;
   } = {},
 ): AlerteTerrain[] {
-  const { coordinateurId, equipe = [], exceptions = [], nomDe = (id) => `#${id}` } = options;
+  const { coordinateurId, equipe = [], exceptions = [], nomDe = (id) => `#${id}`, dateDebut, dateFin } = options;
   const alertes: AlerteTerrain[] = [];
+  // « JJ/MM » depuis une date ISO, en réutilisant le format de temps.ts (pas de calcul local).
+  const jj = (iso: string) => dateCourte(iso).split(" ")[1];
 
   for (const e of epreuves) {
     const ou = `${dateCourte(e.jour)} ${e.salle ?? ""}`.trim();
     if (dureeMin(e.debut, e.fin) <= 0) {
       alertes.push({ niveau: "bloquant", code: "horaire_invalide", cle: e.cle, jour: e.jour, message: `${ou} : fin (${heureFR(e.fin)}) avant ou égale au début (${heureFR(e.debut)}).` });
+    }
+    if (dateDebut && dateFin && (e.jour < dateDebut || e.jour > dateFin)) {
+      alertes.push({
+        niveau: "bloquant",
+        code: "date_hors_session",
+        cle: e.cle,
+        jour: e.jour,
+        message: `Épreuve du ${jj(e.jour)} en ${e.salle ?? "salle inconnue"} hors de la période de la session (${jj(dateDebut)} – ${jj(dateFin)}).`,
+      });
     }
     for (const p of e.postes) {
       if (p.nature === "a_pourvoir") {
