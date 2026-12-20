@@ -12,7 +12,7 @@ import { champ, copier, useAgir } from "./ui";
 const TYPE: Record<Periode, "cr_matin" | "cr_journee" | "cr_semaine"> = { matin: "cr_matin", journee: "cr_journee", semaine: "cr_semaine" };
 
 export function ComptesRendus({ dossier, ctx, aujourdhui }: { dossier: DossierTerrain; ctx: ContexteMessage; aujourdhui: string }) {
-  const { session, reference, presences, volantReference, personnes, messages } = dossier;
+  const { session, reference, presences, volantReference, personnes, messages, evenements } = dossier;
   const { enCours, agir } = useAgir();
   const jours = useMemo(() => [...new Set((reference?.epreuves ?? []).map((e) => e.jour))].sort(), [reference]);
   const semaines = useMemo(() => [...new Set(jours.map(lundiDe))], [jours]);
@@ -33,7 +33,7 @@ export function ComptesRendus({ dossier, ctx, aujourdhui }: { dossier: DossierTe
   const cr = reference && joursCouverts.length
     ? compteRendu({
         periode, destinataire, jours: joursCouverts, epreuves: reference.epreuves, presences, volant: volantReference,
-        coordinateurId: session.coordinateurId, nomDe, ctx, faits: faits.split("\n"),
+        coordinateurId: session.coordinateurId, nomDe, ctx, faits: faits.split("\n"), evenements,
       })
     : null;
   const cle = `${periode}|${destinataire}|${joursCouverts.join(",")}|${faits}`;

@@ -35,7 +35,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const typeExport = type as TypeExport;
   const classeur =
     typeExport === "planning" ? classeurPlanning(dossier)
-    : typeExport === "presence" ? classeurPresence(dossier)
+    // Journal d'événements (§34) du dossier : jamais passé à classeurPlanning (export client).
+    : typeExport === "presence" ? classeurPresence(dossier, { evenements: dossier.evenements })
     : classeurHeures(dossier);
 
   const buffer = await classeur.xlsx.writeBuffer();
