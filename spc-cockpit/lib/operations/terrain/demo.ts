@@ -26,8 +26,8 @@ const PERSONNES: Personne[] = [
   { id: 906, nom: "FABRE Tom", telephone: "06 00 00 00 06", email: "tom.fabre@exemple.fr" },
 ];
 
-function e(jour: string, debut: string, fin: string, salle: string, formation: string, etudiants: string, nb: number, postes: Epreuve["postes"], infos?: string): Epreuve {
-  return { cle: cleEpreuve(jour, debut, salle), jour, debut, fin, salle, formation, etudiants, nbSurveillants: nb, postes, infos };
+function e(jour: string, debut: string, fin: string, salle: string, formation: string, etudiants: string, nb: number, postes: Epreuve["postes"], infos?: string, noteInterne?: string): Epreuve {
+  return { cle: cleEpreuve(jour, debut, salle), jour, debut, fin, salle, formation, etudiants, nbSurveillants: nb, postes, infos, noteInterne };
 }
 
 const J1 = "2026-12-14";
@@ -38,10 +38,10 @@ const J4 = "2026-12-22";
 
 const V1: Epreuve[] = [
   e(J1, "08:30", "12:15", "A04", "L1 Droit", "42", 2, [{ rang: 1, surveillantId: 901, nature: "titulaire" }, { rang: 2, surveillantId: 902, nature: "titulaire" }]),
-  e(J1, "08:30", "11:15", "A15", "L3 Droit", "16", 1, [{ rang: 1, surveillantId: 903, nature: "titulaire" }]),
+  e(J1, "08:30", "11:15", "A15", "L3 Droit", "16", 1, [{ rang: 1, surveillantId: 903, nature: "titulaire" }], undefined, "Relais à 10h15 – heures comptées sur la ligne A04"),
   e(J1, "08:30", "13:15", "E32", "Tiers-temps", "9", 1, [{ rang: 1, surveillantId: 904, nature: "titulaire" }], "Tiers-temps : 08h30-13h15"),
   e(J1, "13:30", "16:15", "E31", "L1 ScPo", "24", 1, [{ rang: 1, surveillantId: 901, nature: "titulaire" }]),
-  e(J1, "13:30", "17:15", "B25", "L1 ScPo", "1", 1, [{ rang: 1, nature: "a_pourvoir", libelle: "À POURVOIR" }], "TT + secrétaire"),
+  e(J1, "13:30", "17:15", "B25", "L1 ScPo", "1", 1, [{ rang: 1, nature: "a_pourvoir", libelle: "À POURVOIR" }], "TT + secrétaire", "Poste à pourvoir : contact lancé auprès de FABRE Tom, confirmation attendue avant le 12/12"),
   e(J2, "08:30", "12:15", "A04", "L1 Droit", "42", 2, [{ rang: 1, surveillantId: 905, nature: "titulaire" }, { rang: 2, surveillantId: 906, nature: "titulaire" }]),
   e(J2, "08:30", "11:15", "A21", "L3 Droit", "15", 1, [{ rang: 1, surveillantId: 902, nature: "titulaire" }]),
   e(J3, "08:30", "11:30", "A04", "L2 Droit", "30", 1, [{ rang: 1, surveillantId: 903, nature: "titulaire" }]),

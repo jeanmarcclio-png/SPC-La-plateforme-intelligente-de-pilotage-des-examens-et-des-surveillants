@@ -115,11 +115,12 @@ describe("classeurPlanning", () => {
     expect(wb.description).toContain(dossier.reference!.code);
   });
 
-  it("affiche le bandeau de titre (marque, titre, code de version) sans quadrillage", () => {
+  it("affiche le bandeau de titre (marque, titre, code de version) sans quadrillage, sans mention interne", () => {
     for (const ws of wb.worksheets) {
       expect(ws.getRow(1).getCell(1).text).toContain("SPC");
       expect(ws.getRow(2).getCell(1).text).toContain("Planning des surveillances");
       expect(ws.getRow(3).getCell(1).text).toContain(dossier.reference!.code);
+      expect(ws.getRow(3).getCell(1).text).not.toContain("Document interne SPC");
       const vue = ws.views[0] as VueFigee;
       expect(vue.showGridLines).toBe(false);
     }
@@ -131,6 +132,16 @@ describe("classeurPlanning", () => {
       expect(EMAIL.test(v)).toBe(false);
       expect(TELEPHONE.test(v)).toBe(false);
     }
+  });
+
+  it("ne contient jamais de note interne SPC (le jeu de démo en porte pourtant sur deux épreuves)", () => {
+    const epreuvesAvecNote = dossier.reference!.epreuves.filter((e) => e.noteInterne);
+    expect(epreuvesAvecNote.length).toBeGreaterThan(0);
+    for (const v of toutesLesCellules(wb)) {
+      if (typeof v !== "string") continue;
+      for (const e of epreuvesAvecNote) expect(v).not.toContain(e.noteInterne!);
+    }
+    expect(wb.description ?? "").not.toContain("Document interne SPC");
   });
 
   it("fige les volets sous la ligne d'en-tête pour chaque feuille", () => {
@@ -234,6 +245,18 @@ describe("classeurPresence", () => {
       expect(vue.topLeftCell).toBe(`A${LIGNE_ENTETE_STANDARD + 1}`);
     }
   });
+
+  it("porte la colonne « Note interne SPC » avec les notes internes du jeu de démo, et la mention « Document interne SPC » dans les bandeaux", () => {
+    const entetes = wb.worksheets[1]!.getRow(LIGNE_ENTETE_STANDARD).values as unknown[];
+    expect(entetes).toContain("Note interne SPC");
+    const texteComplet = wb.worksheets
+      .flatMap((ws) => ws.getSheetValues().flat())
+      .filter((v): v is string => typeof v === "string");
+    const epreuvesAvecNote = dossier.reference!.epreuves.filter((e) => e.noteInterne);
+    expect(epreuvesAvecNote.length).toBeGreaterThan(0);
+    for (const e of epreuvesAvecNote) expect(texteComplet).toContain(e.noteInterne);
+    for (const ws of wb.worksheets) expect(ws.getRow(3).getCell(1).text).toContain("Document interne SPC");
+  });
 });
 
 describe("classeurHeures", () => {
@@ -287,6 +310,10 @@ describe("classeurHeures", () => {
   it("masque le quadrillage", () => {
     const vue = ws.views[0] as VueFigee;
     expect(vue.showGridLines).toBe(false);
+  });
+
+  it("porte la mention « Document interne SPC » dans le bandeau", () => {
+    expect(ws.getRow(3).getCell(1).text).toContain("Document interne SPC");
   });
 });
 

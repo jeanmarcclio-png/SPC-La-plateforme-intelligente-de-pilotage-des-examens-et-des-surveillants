@@ -145,7 +145,7 @@ async function ecrireEpreuves(
   supabase: Awaited<ReturnType<typeof createClient>>,
   versionId: string,
   org_id: string | null,
-  epreuves: { cle: string; jour: string; debut: string; fin: string; formation?: string; salle?: string; etudiants?: string; nbSurveillants?: number; infos?: string; postes: { rang: 1 | 2; surveillantId?: number; libelle?: string; nature: NaturePoste; modifie?: boolean }[] }[],
+  epreuves: { cle: string; jour: string; debut: string; fin: string; formation?: string; salle?: string; etudiants?: string; nbSurveillants?: number; infos?: string; noteInterne?: string; postes: { rang: 1 | 2; surveillantId?: number; libelle?: string; nature: NaturePoste; modifie?: boolean }[] }[],
   volant: { jour: string; debut: string; fin: string; surveillantId?: number; note?: string }[],
 ): Promise<string | null> {
   const { data: lignes, error } = await supabase
@@ -153,7 +153,7 @@ async function ecrireEpreuves(
     .insert(epreuves.map((e, i) => ({
       version_id: versionId, org_id, cle: e.cle, jour: e.jour, debut: e.debut, fin: e.fin,
       formation: e.formation ?? null, salle: e.salle ?? null, etudiants: e.etudiants ?? null,
-      nb_surveillants: e.nbSurveillants ?? null, infos: e.infos ?? null, ordre: i,
+      nb_surveillants: e.nbSurveillants ?? null, infos: e.infos ?? null, note_interne: e.noteInterne ?? null, ordre: i,
     })))
     .select("id, cle");
   if (error) return `Épreuves non enregistrées : ${error.message}`;
@@ -213,7 +213,7 @@ async function versionModifiable(supabase: Awaited<ReturnType<typeof createClien
 export async function modifierEpreuve(
   versionId: string,
   cle: string,
-  champs: { fin?: string; debut?: string; infos?: string; nbSurveillants?: number | null },
+  champs: { fin?: string; debut?: string; infos?: string; noteInterne?: string; nbSurveillants?: number | null },
 ): Promise<Resultat> {
   if (versionId.startsWith("demo")) return { error: DEMO };
   const c = await contexte();
@@ -227,14 +227,15 @@ export async function modifierEpreuve(
     maj.fin = f;
   }
   if (champs.infos !== undefined) maj.infos = champs.infos.trim() || null;
+  if (champs.noteInterne !== undefined) maj.note_interne = champs.noteInterne.trim() || null;
   if (champs.nbSurveillants !== undefined) maj.nb_surveillants = champs.nbSurveillants;
-  const { data: avant } = await c.supabase.from("terrain_epreuves").select("fin, infos, salle, jour").eq("version_id", versionId).eq("cle", cle).single();
+  const { data: avant } = await c.supabase.from("terrain_epreuves").select("fin, infos, note_interne, salle, jour").eq("version_id", versionId).eq("cle", cle).single();
   const { error } = await c.supabase.from("terrain_epreuves").update(maj).eq("version_id", versionId).eq("cle", cle);
   if (error) return { error: error.message };
   await journaliser(c.supabase, {
     missionId: await missionDe(c.supabase, String(v.version.session_id)),
     objet: `Terrain — ${v.version.code} · ${avant?.jour} ${avant?.salle ?? ""}`,
-    ancienne: JSON.stringify({ fin: avant?.fin, infos: avant?.infos }),
+    ancienne: JSON.stringify({ fin: avant?.fin, infos: avant?.infos, noteInterne: avant?.note_interne }),
     nouvelle: JSON.stringify(maj),
     orgId: c.org_id,
   });

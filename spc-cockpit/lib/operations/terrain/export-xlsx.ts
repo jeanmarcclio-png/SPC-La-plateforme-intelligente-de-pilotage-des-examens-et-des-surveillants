@@ -306,6 +306,8 @@ interface InfosBandeau {
   site?: string;
   periode?: string;
   version?: string;
+  /** Document interne SPC (feuille de présence, heures effectuées) : mention « ne pas diffuser » dans le bandeau. */
+  interne?: boolean;
 }
 
 /** Écrit les lignes 1 à 4 (marque, titre, méta, filet d'accent) ; laisse la ligne 5 vide (hauteur 8). */
@@ -329,6 +331,7 @@ function ecrireBandeauTitre(ws: ExcelJS.Worksheet, nbColonnes: number, infos: In
     infos.site ? `Site : ${infos.site}` : null,
     infos.periode ? `Période : ${infos.periode}` : null,
     infos.version ? `Version ${infos.version}` : null,
+    infos.interne ? "Document interne SPC – ne pas diffuser" : null,
   ].filter((v): v is string => Boolean(v)).join(" · ");
   const ligneMeta = ws.getRow(3);
   ligneMeta.getCell(1).value = meta;
@@ -376,6 +379,23 @@ function ecrireCartesIndicateurs(ws: ExcelJS.Worksheet, ligneDebut: number, nbCo
   });
   ws.getRow(ligneDebut).height = 24;
   ws.getRow(ligneDebut + 1).height = 24;
+}
+
+/**
+ * Ajuste la ligne méta (ligne 3, client/site/période/version/mention interne) une
+ * fois les largeurs de colonnes connues (fixées par ecrireTableau, appelé après le
+ * bandeau) : évite qu'un texte long — notamment la mention « Document interne SPC »
+ * des classeurs internes — soit tronqué sur une feuille à peu de colonnes.
+ */
+function ajusterLigneMeta(ws: ExcelJS.Worksheet, nbColonnes: number) {
+  const cell = ws.getRow(3).getCell(1);
+  const texte = cell.text;
+  if (!texte) return;
+  let largeur = 0;
+  for (let i = 1; i <= nbColonnes; i++) largeur += ws.getColumn(i).width ?? 8.43;
+  if (texte.length <= largeur) return; // tient sur une ligne : pas d'ajustement nécessaire
+  cell.alignment = { ...cell.alignment, wrapText: true, vertical: "middle" };
+  ws.getRow(3).height = hauteurTexte(texte, largeur);
 }
 
 /** Bandeau standard (planning, feuilles hebdomadaires de présence) : en-tête de tableau en ligne 6. */
@@ -602,7 +622,7 @@ function appliquerPiedDePage(ws: ExcelJS.Worksheet, dossier: DossierTerrain, typ
     `&LSPC – Document généré le ${dateFRLocale(genereLe)}&C${typeLabel} – ${dossier.session.client}&RPage &P / &N`;
 }
 
-function infosBandeau(dossier: DossierTerrain, titre: string, sousTitre: string | undefined): InfosBandeau {
+function infosBandeau(dossier: DossierTerrain, titre: string, sousTitre: string | undefined, interne = false): InfosBandeau {
   const { session, reference } = dossier;
   return {
     titre,
@@ -611,6 +631,7 @@ function infosBandeau(dossier: DossierTerrain, titre: string, sousTitre: string 
     site: session.site,
     periode: periodeAvecAnnee(session.dateDebut, session.dateFin),
     version: reference ? labelVersion(reference) : undefined,
+    interne,
   };
 }
 
@@ -685,6 +706,7 @@ export function classeurPlanning(dossier: DossierTerrain, options: OptionsExport
     appliquerPiedDePage(ws, dossier, TITRE_PLANNING, genereLe);
     const ligneEntete = ecrireBandeauStandard(ws, ENTETES_PLANNING.length, infosBandeau(dossier, TITRE_PLANNING, nomFeuille));
     ecrireTableau(ws, ENTETES_PLANNING, avecBannieresDeJour(tri), { colonnesLongues: [11], colonnesCentrees: [1, 3, 4, 6, 7], ligneEntete });
+    ajusterLigneMeta(ws, ENTETES_PLANNING.length);
   }
   return wb;
 }
@@ -718,7 +740,7 @@ const ENTETES_PRESENCE = [
   "Jour", "Date", "Début", "Fin", "Formation", "Salle", "Étudiants",
   "Surveillant 1", "Présence S1", "Remplacé par (S1)",
   "Surveillant 2", "Présence S2", "Remplacé par (S2)",
-  "Durée réelle S1", "Durée réelle S2", "Observation",
+  "Durée réelle S1", "Durée réelle S2", "Observation", "Note interne SPC",
 ];
 const ENTETES_HEURES_PAR_SURVEILLANT = ["Surveillant", "Heures prévues", "Heures effectuées", "Écart", "% réalisé", "Absences", "Retards"];
 
@@ -785,12 +807,13 @@ export function classeurPresence(dossier: DossierTerrain, options: OptionsExport
   }
   const ligneEnteteSynthese = ecrireBandeauSynthese(
     wsHeures, ENTETES_HEURES_PAR_SURVEILLANT.length,
-    infosBandeau(dossier, TITRE_PRESENCE, "Heures par surveillant"),
+    infosBandeau(dossier, TITRE_PRESENCE, "Heures par surveillant", true),
     cartesHeures(bilan.prevuesHorsCoordinateurMin, bilan.effectueesHorsCoordinateurMin, volantEffectueesMin),
   );
   ecrireTableau(wsHeures, ENTETES_HEURES_PAR_SURVEILLANT, lignesHeures, {
     lignesTotal: [ligneTotalSurveillantsIdx], ligneTotalSession: ligneTotalSessionIdx, ligneEntete: ligneEnteteSynthese,
   });
+  ajusterLigneMeta(wsHeures, ENTETES_HEURES_PAR_SURVEILLANT.length);
 
   // Feuilles hebdomadaires : une ligne par épreuve.
   const items: LigneDatee[] = reference.epreuves.map((e) => {
@@ -818,6 +841,8 @@ export function classeurPresence(dossier: DossierTerrain, options: OptionsExport
         celluleDureeReelle(p1, pr1, dureePrevue),
         celluleDureeReelle(p2, pr2, dureePrevue),
         texte(observationLigne(pr1?.observation, pr2?.observation)),
+        // Document interne SPC uniquement : jamais dans classeurPlanning (export client).
+        texte(e.noteInterne ?? ""),
       ],
     };
   });
@@ -829,8 +854,9 @@ export function classeurPresence(dossier: DossierTerrain, options: OptionsExport
     const nomFeuille = `Semaine du ${ddmmFeuille(lundi)} au ${ddmmFeuille(dernierJour)}`;
     const ws = wb.addWorksheet(nomFeuille);
     appliquerPiedDePage(ws, dossier, TITRE_PRESENCE, genereLe);
-    const ligneEntete = ecrireBandeauStandard(ws, ENTETES_PRESENCE.length, infosBandeau(dossier, TITRE_PRESENCE, nomFeuille));
-    ecrireTableau(ws, ENTETES_PRESENCE, avecBannieresDeJour(tri), { colonnesLongues: [16], colonnesCentrees: [1, 3, 4, 6, 7], ligneEntete });
+    const ligneEntete = ecrireBandeauStandard(ws, ENTETES_PRESENCE.length, infosBandeau(dossier, TITRE_PRESENCE, nomFeuille, true));
+    ecrireTableau(ws, ENTETES_PRESENCE, avecBannieresDeJour(tri), { colonnesLongues: [16, 17], colonnesCentrees: [1, 3, 4, 6, 7], ligneEntete });
+    ajusterLigneMeta(ws, ENTETES_PRESENCE.length);
   }
   return wb;
 }
@@ -934,10 +960,11 @@ export function classeurHeures(dossier: DossierTerrain, options: OptionsExport =
   }
 
   const ligneEntete = ecrireBandeauSynthese(
-    ws, entetes.length, infosBandeau(dossier, TITRE_HEURES, undefined),
+    ws, entetes.length, infosBandeau(dossier, TITRE_HEURES, undefined, true),
     cartesHeures(totalPrevu, totalEff, volantEffectueesMin),
   );
   ecrireTableau(ws, entetes, lignes, { lignesTotal: [ligneTotalSurveillantsIdx], ligneTotalSession: ligneTotalSessionIdx, ligneEntete });
+  ajusterLigneMeta(ws, entetes.length);
   return wb;
 }
 

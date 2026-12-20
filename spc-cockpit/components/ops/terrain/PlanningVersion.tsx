@@ -2,7 +2,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, FileUp, GitBranch, Pencil, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileUp, GitBranch, Lock, Pencil, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ops/Button";
 import {
   accorderException, creerVersionProvisoire, modifierEpreuve, modifierPoste, supprimerVersionProvisoire, validerVersion,
@@ -325,6 +325,12 @@ function LigneEpreuve({
         ))}
         <td className="px-3 py-2 text-slate-500 max-w-[320px]" style={fond("infos")}>
           {e.infos ? <span className="line-clamp-3" title={e.infos}>{e.infos}</span> : null}
+          {e.noteInterne && (
+            <span className="mt-1 flex items-start gap-1 text-[11.5px] italic text-slate-400" title="Note interne SPC — jamais exportée au client">
+              <Lock className="w-3 h-3 mt-0.5 shrink-0" aria-hidden="true" />
+              <span className="line-clamp-2">{e.noteInterne}</span>
+            </span>
+          )}
         </td>
         {provisoire && (
           <td className="px-2 py-2">
@@ -367,13 +373,14 @@ function EditeurEpreuve({ e, versionId, personnes, onFermer }: { e: Epreuve; ver
   };
   const [fin, setFin] = useState(e.fin);
   const [infos, setInfos] = useState(e.infos ?? "");
+  const [noteInterne, setNoteInterne] = useState(e.noteInterne ?? "");
   const [p1, setP1] = useState(init(1));
   const [p2, setP2] = useState(init(2));
 
   function enregistrer() {
     agir(async () => {
-      if (fin !== e.fin || infos !== (e.infos ?? "")) {
-        const r = await modifierEpreuve(versionId, e.cle, { fin, infos });
+      if (fin !== e.fin || infos !== (e.infos ?? "") || noteInterne !== (e.noteInterne ?? "")) {
+        const r = await modifierEpreuve(versionId, e.cle, { fin, infos, noteInterne });
         if (r.error) return r;
       }
       for (const [rang, val, ini] of [[1, p1, init(1)], [2, p2, init(2)]] as const) {
@@ -401,15 +408,32 @@ function EditeurEpreuve({ e, versionId, personnes, onFermer }: { e: Epreuve; ver
   );
 
   return (
-    <div className="grid gap-3 md:grid-cols-[120px_1fr_1fr] lg:grid-cols-[120px_1fr_1fr_1.2fr_auto] items-end">
-      <label className="text-[11.5px] font-semibold text-slate-600">Fin<input className={champ} value={fin} onChange={(ev) => setFin(ev.target.value)} placeholder="12h15" /></label>
-      {selecteur(p1, setP1, 1)}
-      {selecteur(p2, setP2, 2)}
-      <label className="text-[11.5px] font-semibold text-slate-600">Informations<input className={champ} value={infos} onChange={(ev) => setInfos(ev.target.value)} /></label>
-      <div className="flex gap-2">
-        <Button size="sm" variant="ghost" onClick={onFermer}>Annuler</Button>
-        <Button size="sm" disabled={enCours} onClick={enregistrer}>Enregistrer</Button>
+    <div className="space-y-3">
+      <div className="grid gap-3 md:grid-cols-[120px_1fr_1fr] lg:grid-cols-[120px_1fr_1fr_1.2fr_auto] items-end">
+        <label className="text-[11.5px] font-semibold text-slate-600">Fin<input className={champ} value={fin} onChange={(ev) => setFin(ev.target.value)} placeholder="12h15" /></label>
+        {selecteur(p1, setP1, 1)}
+        {selecteur(p2, setP2, 2)}
+        <label className="text-[11.5px] font-semibold text-slate-600">Informations<input className={champ} value={infos} onChange={(ev) => setInfos(ev.target.value)} /></label>
+        <div className="flex gap-2">
+          <Button size="sm" variant="ghost" onClick={onFermer}>Annuler</Button>
+          <Button size="sm" disabled={enCours} onClick={enregistrer}>Enregistrer</Button>
+        </div>
       </div>
+      <label className="block rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2.5">
+        <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-900">
+          <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+          Note interne SPC
+          <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700 ring-1 ring-inset ring-amber-300/70">
+            Interne – non exportée
+          </span>
+        </span>
+        <input
+          className={`${champ} mt-1.5 bg-white`}
+          value={noteInterne}
+          onChange={(ev) => setNoteInterne(ev.target.value)}
+          placeholder="Ex. remplacement, relais, heures comptées ailleurs…"
+        />
+      </label>
     </div>
   );
 }
