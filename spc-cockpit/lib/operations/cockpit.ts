@@ -7,6 +7,8 @@
 // -----------------------------------------------------------------------------
 
 import { analyseCouverture } from "./couverture";
+import { dateFR } from "./format";
+import { dateLongue } from "./terrain/temps";
 import type { Affectation, Mission, Salle, Surveillant } from "./types";
 
 export type StatutClass = "ok" | "wa" | "cr";
@@ -109,6 +111,8 @@ export function etatCreneau(debut: string, fin: string, nowMin: number): { etat:
   return { etat: "En cours", etatClass: "enc" };
 }
 
+const majuscule = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 function toMin(t?: string | null): number | null {
   if (!t) return null;
   const [h, m] = t.split(":").map(Number);
@@ -200,6 +204,8 @@ export interface CockpitInput {
   now?: Date;
   /** Journée affichée (ex. « lundi 14 décembre ») quand une session terrain est en cours. */
   jourLabel?: string;
+  /** Date du jour (ISO, heure de Paris) : l'en-tête affiche toujours aujourd'hui. */
+  aujourdhui?: string;
 }
 
 export function buildCockpitView(input: CockpitInput): CockpitView {
@@ -306,8 +312,8 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
   const sallesAffectees = new Set(actifs.flatMap((a) => [...sallesDe(a, "matin"), ...sallesDe(a, "apm")])).size;
 
   return {
-    missionLabel: `${active.client}${input.jourLabel ? ` — ${input.jourLabel}` : active.dateMission ? ` — ${active.dateMission}` : ""}`,
-    dateLabel: input.jourLabel ? input.jourLabel.charAt(0).toUpperCase() + input.jourLabel.slice(1) : active.dateMission ?? "",
+    missionLabel: `${active.client}${input.jourLabel ? ` — ${input.jourLabel}` : active.dateMission ? ` — ${dateFR(active.dateMission)}` : ""}`,
+    dateLabel: majuscule(input.jourLabel ?? dateLongue(input.aujourdhui ?? now.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }))),
     majHeure: now.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", second: "2-digit" }),
     kpis: {
       couverturePct: Math.round(couv.tauxCouverture * 100), postesCouverts, postesTotal,

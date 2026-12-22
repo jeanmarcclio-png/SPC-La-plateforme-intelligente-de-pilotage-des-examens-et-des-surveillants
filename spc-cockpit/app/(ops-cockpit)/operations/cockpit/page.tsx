@@ -130,7 +130,7 @@ export default async function CockpitOpsPage() {
     // Session terrain en cours : la journée réelle (planning validé + présences) fait foi.
     const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
     const { missions, affectations, jourLabel } = await surchargerJourneeTerrain(missionsBrutes, affectationsBrutes, aujourdhui);
-    view = buildCockpitView({ missions, affectations, surveillants, salles, jourLabel });
+    view = buildCockpitView({ missions, affectations, surveillants, salles, jourLabel, aujourdhui });
     if (!view.demo) frises = await chargerFrises({ missions: missionsBrutes, affectations: affectationsBrutes, surveillants, salles, aujourdhui });
   } catch {
     /* jeu de démonstration */
