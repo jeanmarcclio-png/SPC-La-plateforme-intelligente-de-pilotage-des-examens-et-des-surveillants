@@ -91,7 +91,9 @@ export interface CockpitView {
   sessionsPrep: number;
   sallesRatio: string;
   alerts: CockpitAlert[];
-  demo: boolean; // true si jeu de démonstration (aucune mission active)
+  demo: boolean; // true si jeu de démonstration (aucune mission en base)
+  /** Aucune épreuve aujourd'hui pour la mission active (ou aucune mission active) : écran vide, jamais la démo. */
+  sansActivite?: boolean;
 }
 
 const AVATAR_COLORS = ["#7C5CFF", "#2E7BFF", "#F0444B", "#33B162", "#2997FF", "#F59E0B", "#36D477", "#8B5CF6", "#1B59C4"];
@@ -220,8 +222,10 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
   const rows = active ? affectations.filter((a) => a.missionId === active.id) : [];
   const actifs = rows.filter((a) => a.matin || a.apm || a.matinCreneaux?.length || a.apmCreneaux?.length);
 
-  // Aucune donnée exploitable → jeu de démonstration (référence visuelle).
-  if (!active || actifs.length === 0) return DEMO_COCKPIT;
+  // Aucune mission du tout (base vide) → jeu de démonstration (référence visuelle).
+  if (missions.length === 0) return DEMO_COCKPIT;
+  // Des missions mais rien aujourd'hui → écran réel vide, à la date du jour.
+  if (!active || actifs.length === 0) return vueSansActivite(input, active, now);
 
   const survById = new Map(surveillants.map((s) => [s.id, s]));
 
@@ -330,5 +334,33 @@ export function buildCockpitView(input: CockpitInput): CockpitView {
     sallesRatio: `${sallesAffectees} / ${active.nbSalles || sallesAffectees} salles`,
     alerts,
     demo: false,
+  };
+}
+
+/** Journée sans épreuve : date du jour, mission active (ou à venir) en titre, compteurs à zéro. */
+function vueSansActivite(input: CockpitInput, active: Mission | undefined, now: Date): CockpitView {
+  const hParis = now.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const nowMin = Number(hParis.slice(0, 2)) * 60 + Number(hParis.slice(3, 5));
+  const DAY0 = 7 * 60, DAY1 = 19 * 60;
+  return {
+    missionLabel: active ? `${active.client}${active.dateMission ? ` — ${dateFR(active.dateMission)}` : ""}` : "Aucune mission active",
+    dateLabel: majuscule(input.jourLabel ?? dateLongue(input.aujourdhui ?? now.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }))),
+    majHeure: now.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    kpis: {
+      couverturePct: 0, postesCouverts: 0, postesTotal: 0,
+      confirmationsPct: 0, confirmes: 0, confTotal: 0,
+      prisesDePoste: 0,
+      alertesTotal: 0, alertesCritiques: 0, alertesRetards: 0, alertesInfos: 0,
+      scoreIA: 0, scoreLabel: "Aucune épreuve aujourd'hui",
+    },
+    timeline: { nowPct: nowMin >= DAY0 && nowMin <= DAY1 ? ((nowMin - DAY0) / (DAY1 - DAY0)) * 100 : null, nowLabel: hParis },
+    actions: [],
+    sessions: [],
+    sessionsEnCours: input.missions.filter((m) => m.statut === "En cours").length,
+    sessionsPrep: input.missions.filter((m) => m.statut === "Planifiée" || m.statut === "Validée").length,
+    sallesRatio: "0 salle aujourd'hui",
+    alerts: [],
+    demo: false,
+    sansActivite: true,
   };
 }
