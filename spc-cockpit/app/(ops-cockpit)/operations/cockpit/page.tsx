@@ -155,6 +155,8 @@ export default async function CockpitOpsPage() {
   }
 
   const k = view.kpis;
+  const vide = !!view.sansActivite;
+  const val = (v: React.ReactNode) => (vide ? "—" : v);
 
   return (
     <div className="ckp">
@@ -193,14 +195,14 @@ export default async function CockpitOpsPage() {
           <div className="kpis">
             <div className="kpi">
               <div className="top"><span className="ico ico-blue"><Users className={ICO} /></span><span className="k">COUVERTURE GLOBALE</span></div>
-              <div className="val">{k.couverturePct} %</div>
-              <div className="sub">{k.postesCouverts} / {k.postesTotal} postes couverts</div>
+              <div className="val">{val(<>{k.couverturePct} %</>)}</div>
+              <div className="sub">{vide ? "aucune épreuve aujourd’hui" : `${k.postesCouverts} / ${k.postesTotal} postes couverts`}</div>
               <div className="kbar"><i style={{ width: `${k.couverturePct}%`, background: "linear-gradient(90deg,var(--blue-primary),var(--blue-bright))" }} /></div>
             </div>
             <div className="kpi">
               <div className="top"><span className="ico ico-green"><CheckCircle2 className={ICO} /></span><span className="k">CONFIRMATIONS</span></div>
-              <div className="val">{k.confirmationsPct} %</div>
-              <div className="sub">{k.confirmes} / {k.confTotal} confirmés</div>
+              <div className="val">{val(<>{k.confirmationsPct} %</>)}</div>
+              <div className="sub">{vide ? "aucune épreuve aujourd’hui" : `${k.confirmes} / ${k.confTotal} confirmés`}</div>
               <div className="kbar"><i style={{ width: `${k.confirmationsPct}%`, background: "linear-gradient(90deg,var(--green-dark),var(--green-bright))" }} /></div>
             </div>
             <div className="kpi">
@@ -217,7 +219,7 @@ export default async function CockpitOpsPage() {
             </div>
             <div className="kpi ai">
               <div className="top"><span className="ico ico-ai"><Sparkles className={ICO} /></span><span className="k">SCORE DE FLUIDITÉ IA</span></div>
-              <div className="val">{k.scoreIA.toLocaleString("fr-FR")} <small>/10</small></div>
+              <div className="val">{val(<>{k.scoreIA.toLocaleString("fr-FR")} <small>/10</small></>)}</div>
               <div className="sub"><span className="aihint">{k.scoreLabel} <Info className="w-3 h-3" /></span></div>
               <svg viewBox="0 0 260 40" preserveAspectRatio="none" style={{ width: "100%", height: 36, marginTop: 8 }}>
                 <polyline points="0,36 30,32 60,34 90,26 120,28 150,20 180,22 210,13 240,9 260,6" fill="none" stroke="#8B5CF6" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -249,6 +251,7 @@ export default async function CockpitOpsPage() {
                 <table className="tbl">
                   <thead><tr><th>Surveillant</th><th>Salle</th><th>Matin</th><th>Après-midi</th><th>Statut</th><th>Conf.</th><th>Actions</th></tr></thead>
                   <tbody>
+                    {vide ? <tr><td colSpan={7} style={{ padding: "22px 14px", textAlign: "center", color: "var(--text-muted)" }}>Aucune épreuve aujourd’hui. Mission suivante : <b style={{ color: "var(--text-secondary)" }}>{view.missionLabel}</b>.</td></tr> : null}
                     {view.sessions.map((s, i) => (
                       <tr key={i}>
                         <td><div className="who"><span className="av" style={{ background: s.color }}>{s.initials}</span><div><div className="nm">{s.nom}{s.coord ? <span className="coord">COORD</span> : null}</div><div className="rl">{s.role}</div></div></div></td>

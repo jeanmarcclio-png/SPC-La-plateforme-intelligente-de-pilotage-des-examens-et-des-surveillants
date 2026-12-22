@@ -19,10 +19,21 @@ const affectations: Affectation[] = [
 ];
 
 describe("buildCockpitView", () => {
-  it("retombe sur le jeu de démonstration sans mission active", () => {
+  it("retombe sur le jeu de démonstration seulement sans aucune mission", () => {
     const v = buildCockpitView({ missions: [], affectations: [], surveillants: [], salles: [] });
     expect(v.demo).toBe(true);
     expect(v).toBe(DEMO_COCKPIT);
+  });
+
+  it("journée sans épreuve : écran réel vide à la date du jour, jamais la démo", () => {
+    const janvier = { ...mission, id: 24, client: "ICP Reims", dateMission: "2027-01-04", statut: "Planifiée" } as Mission;
+    const v = buildCockpitView({ missions: [janvier], affectations: [], surveillants, salles, aujourdhui: "2026-12-23", now: new Date("2026-12-22T23:05:00Z") });
+    expect(v.demo).toBe(false);
+    expect(v.sansActivite).toBe(true);
+    expect(v.dateLabel).toBe("Mercredi 23 décembre");
+    expect(v.missionLabel).toBe("ICP Reims — 4 janvier 2027");
+    expect(v.sessions).toEqual([]);
+    expect(v.alerts).toEqual([]);
   });
 
   it("dérive couverture, sessions et statuts depuis les données réelles", () => {
